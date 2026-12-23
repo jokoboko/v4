@@ -1,0 +1,8 @@
+# Copy this file to local.properties and fill in your key.
+# local.properties is git-ignored — your key will never be committed.
+# Get a free Gemini API key at https://aistudio.google.com/apikey
+
+gemini.api.key=YOUR_GEMINI_API_KEY_HERE
+
+# Path to the Android SDK (also required by the build)
+# sdk.dir=/path/to/android-sdk
