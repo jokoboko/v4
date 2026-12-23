@@ -324,6 +324,24 @@ class AppState(private val ctx: Context) {
     var data: AppData by mutableStateOf(load())
         private set
 
+    /**
+     * Optional API key the user entered in-app (AI Assistant → settings).
+     * Persisted in private SharedPreferences — never written into the
+     * exported/backup document and never committed to source control.
+     * When set it takes precedence over the build-time key from
+     * [com.udl.rafiqstudent.BuildConfig.GEMINI_API_KEY].
+     */
+    var geminiApiKey: String by mutableStateOf(prefs().getString("gemini_api_key", "") ?: "")
+        private set
+
+    /**
+     * Save (or clear, with a blank value) the user-provided Gemini API key.
+     */
+    fun setGeminiApiKey(key: String) {
+        geminiApiKey = key.trim()
+        prefs().edit().putString("gemini_api_key", geminiApiKey).apply()
+    }
+
     private fun prefs() = ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
 
     private fun load(): AppData = try {
@@ -333,6 +351,11 @@ class AppState(private val ctx: Context) {
         AppData()
     }
 
+    /**
+     * Apply a local mutation. The whole [AppData] document is written to
+     * SharedPreferences immediately, so the change works fully offline, and we
+     * flag a pending sync that will be flushed when connectivity returns.
+     */
     fun update(block: AppData.() -> AppData) {
         data = data.block()
         save()

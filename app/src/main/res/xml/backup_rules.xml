@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Exclude the private SharedPreferences that store the user-provided Gemini
+  API key. The key must never appear in Android backup / restore payloads.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="rafiq_sba_prefs.xml" />
+</full-backup-content>
