@@ -44,7 +44,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,9 +61,6 @@ import androidx.core.view.WindowCompat
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import com.udl.rafiqstudent.data.AppState
-import com.udl.rafiqstudent.data.ConnectivityObserver
-import com.udl.rafiqstudent.data.NetworkStatus
-import com.udl.rafiqstudent.data.rememberNetworkStatus
 import com.udl.rafiqstudent.ui.screens.AcademiaScreen
 import com.udl.rafiqstudent.ui.screens.AiAdvisorSheet
 import com.udl.rafiqstudent.ui.screens.Dest
@@ -109,19 +104,6 @@ fun RafiqApp(state: AppState) {
         val c = LocalAurora.current
         var dest by remember { mutableStateOf(Dest.HOME) }
         var showAi by remember { mutableStateOf(false) }
-
-        // Offline-first: single source of truth for connectivity.
-        val context = LocalContext.current
-        val observer = remember { ConnectivityObserver(context) }
-        val status by rememberNetworkStatus(observer)
-
-        // Auto-sync: whenever we come back online with queued changes, flush
-        // the offline queue to the backend.
-        LaunchedEffect(status) {
-            if (status == NetworkStatus.ONLINE && state.hasPendingSync) {
-                state.syncNow()
-            }
-        }
 
         val view = LocalView.current
         SideEffect {
