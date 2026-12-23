@@ -79,7 +79,6 @@ import com.udl.rafiqstudent.ui.screens.Pitch1275Screen
 import com.udl.rafiqstudent.ui.screens.RoadmapScreen
 import com.udl.rafiqstudent.ui.theme.AuroraBackground
 import com.udl.rafiqstudent.ui.theme.AuroraTheme
-import com.udl.rafiqstudent.ui.theme.ConnectivityBanner
 import com.udl.rafiqstudent.ui.theme.DockItem
 import com.udl.rafiqstudent.ui.theme.FloatingBottomDock
 import com.udl.rafiqstudent.ui.theme.LocalAurora
@@ -149,11 +148,6 @@ fun RafiqApp(state: AppState) {
         AuroraBackground {
             Column(Modifier.fillMaxSize()) {
                 TopBar(state, lang, role)
-                ConnectivityBanner(
-                    status = status,
-                    hasPendingSync = state.hasPendingSync,
-                    lastSyncedAt = state.lastSyncedAt
-                )
                 Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
                     AnimatedContent(
                         targetState = dest,
