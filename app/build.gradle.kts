@@ -3,18 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// ── Gemini API key ──────────────────────────────────────────────────────────
-// Read from local.properties (git-ignored) so the key never lands in source
-// control. Copy local.properties.example → local.properties and fill it in:
-//     gemini.api.key=AIza...
-// Users can also paste their own key in-app (AI Assistant → settings), which
-// takes precedence over this build-time key.
-val localProps = java.util.Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-val geminiApiKey: String = localProps.getProperty("gemini.api.key", "")
-    .replace("\\", "\\\\").replace("\"", "\\\"")
+// (bisect) hardcoded placeholder key
+val geminiApiKey = ""
 
 android {
     namespace = "com.udl.rafiqstudent"
