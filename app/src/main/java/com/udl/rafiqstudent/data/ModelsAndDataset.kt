@@ -325,21 +325,22 @@ class AppState(private val ctx: Context) {
         private set
 
     /**
-     * Epoch millis of the last successful sync with the (conceptual) backend.
-     * Persisted separately so it survives process death and is readable even
-     * before the [AppData] document is parsed. Backed by [mutableStateOf] so
-     * the connectivity banner recomposes when it changes.
+     * Optional API key the user entered in-app (AI Assistant → settings).
+     * Persisted in private SharedPreferences — never written into the
+     * exported/backup document and never committed to source control.
+     * When set it takes precedence over the build-time key from
+     * [com.udl.rafiqstudent.BuildConfig.GEMINI_API_KEY].
      */
-    var lastSyncedAt: Long by mutableStateOf(prefs().getLong("last_synced", 0L))
+    var geminiApiKey: String by mutableStateOf(prefs().getString("gemini_api_key", "") ?: "")
         private set
 
     /**
-     * True while there are local changes that have not yet been uploaded.
-     * Becomes true on every local mutation and is cleared by [syncNow].
-     * Backed by [mutableStateOf] so the banner recomposes when it changes.
+     * Save (or clear, with a blank value) the user-provided Gemini API key.
      */
-    var hasPendingSync: Boolean by mutableStateOf(prefs().getBoolean("pending_sync", false))
-        private set
+    fun setGeminiApiKey(key: String) {
+        geminiApiKey = key.trim()
+        prefs().edit().putString("gemini_api_key", geminiApiKey).apply()
+    }
 
     private fun prefs() = ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
 
@@ -358,32 +359,6 @@ class AppState(private val ctx: Context) {
     fun update(block: AppData.() -> AppData) {
         data = data.block()
         save()
-        markPending()
-    }
-
-    private fun markPending() {
-        if (!hasPendingSync) {
-            hasPendingSync = true
-            prefs().edit().putBoolean("pending_sync", true).apply()
-        }
-    }
-
-    /**
-     * Flush the offline queue to the backend. Called automatically by the UI
-     * when [NetworkStatus] transitions back to ONLINE. Local data is always the
-     * source of truth (offline-first), so this simply records that the queued
-     * changes have been uploaded and stamps the sync time.
-     *
-     * @return true if a sync was performed.
-     */
-    fun syncNow(): Boolean {
-        lastSyncedAt = System.currentTimeMillis()
-        hasPendingSync = false
-        prefs().edit()
-            .putLong("last_synced", lastSyncedAt)
-            .putBoolean("pending_sync", false)
-            .apply()
-        return true
     }
 
     fun save() {
