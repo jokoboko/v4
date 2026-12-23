@@ -251,11 +251,15 @@ object GeminiClient {
     private fun extractApiMessage(raw: String): String? = try {
         val root = JSONObject(raw)
         val err = root.optJSONObject("error")
+        val msg = if (err != null) err.optString("message") else ""
+        val code = if (err != null) err.optString("code") else ""
         when {
-            err != null -> err.optString("message").ifBlank { root.optJSONObject("error")?.optString("code") ?: raw.take(300) }
-            else -> raw.take(300)
-        }.take(300)
+            msg.isNotBlank() -> msg
+            code.isNotBlank() -> code
+            raw.isNotBlank() -> raw.take(300)
+            else -> null
+        }
     } catch (e: Exception) {
-        raw.take(300).ifBlank { null }
+        if (raw.isNotBlank()) raw.take(300) else null
     }
 }

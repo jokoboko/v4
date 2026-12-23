@@ -3,8 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// (bisect) hardcoded placeholder key
-val geminiApiKey = ""
+// ── Gemini API key ───────────────────────────────────────────────
+// Read from local.properties (git-ignored) so the key never lands in
+// source control. Copy local.properties.example → local.properties
+// and fill it in. Users can also paste their own key in-app (AI
+// Assistant → settings), which takes precedence over this build-time key.
+// Parsed defensively: missing file / unreadable value → empty key.
+val geminiKeyFile = rootProject.file("local.properties")
+val geminiApiKey: String = runCatching {
+    if (!geminiKeyFile.exists()) return@runCatching ""
+    val props = java.util.Properties()
+    geminiKeyFile.inputStream().use { props.load(it) }
+    val raw = props.getProperty("gemini.api.key", "")
+    raw.replace("\\", "\\\\").replace("\"", "\\\""")
+}.getOrDefault("")
 
 android {
     namespace = "com.udl.rafiqstudent"
