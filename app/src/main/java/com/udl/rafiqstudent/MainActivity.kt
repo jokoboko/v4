@@ -84,7 +84,6 @@ import com.udl.rafiqstudent.ui.theme.DockItem
 import com.udl.rafiqstudent.ui.theme.FloatingBottomDock
 import com.udl.rafiqstudent.ui.theme.LocalAurora
 import com.udl.rafiqstudent.ui.theme.Txt
-import com.udl.rafiqstudent.ui.theme.WebResourcesSheet
 import com.udl.rafiqstudent.ui.theme.t
 
 class MainActivity : ComponentActivity() {
@@ -111,7 +110,6 @@ fun RafiqApp(state: AppState) {
         val c = LocalAurora.current
         var dest by remember { mutableStateOf(Dest.HOME) }
         var showAi by remember { mutableStateOf(false) }
-        var showWeb by remember { mutableStateOf(false) }
 
         // Offline-first: single source of truth for connectivity.
         val context = LocalContext.current
@@ -150,7 +148,7 @@ fun RafiqApp(state: AppState) {
 
         AuroraBackground {
             Column(Modifier.fillMaxSize()) {
-                TopBar(state, lang, role, onOpenWeb = { showWeb = true })
+                TopBar(state, lang, role)
                 ConnectivityBanner(
                     status = status,
                     hasPendingSync = state.hasPendingSync,
@@ -196,13 +194,12 @@ fun RafiqApp(state: AppState) {
             }
 
             if (showAi) AiAdvisorSheet(state) { showAi = false }
-            if (showWeb) WebResourcesSheet(status = status) { showWeb = false }
         }
     }
 }
 
 @Composable
-private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onOpenWeb: () -> Unit) {
+private fun TopBar(state: AppState, lang: AppLang, role: AppRole) {
     val d = state.data
     val c = LocalAurora.current
     var roleMenu by remember { mutableStateOf(false) }
@@ -256,11 +253,6 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onOpenWeb: () 
         ) {
             Txt(lang.code.uppercase(), size = 12.sp, weight = FontWeight.ExtraBold, color = c.coral)
         }
-
-        Spacer(Modifier.width(8.dp))
-
-        // Web resources (offline-capable WebView)
-        IconBtn(Icons.Rounded.Language, onOpenWeb, c.indigo, 36)
 
         Spacer(Modifier.width(8.dp))
 
