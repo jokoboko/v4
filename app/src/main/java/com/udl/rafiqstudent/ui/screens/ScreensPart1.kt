@@ -1,0 +1,1271 @@
+package com.udl.rafiqstudent.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.udl.rafiqstudent.data.AppState
+import com.udl.rafiqstudent.data.BankFile
+import com.udl.rafiqstudent.data.Certificate
+import com.udl.rafiqstudent.data.FacilityCategory
+import com.udl.rafiqstudent.data.LmdModule
+import com.udl.rafiqstudent.data.Offer
+import com.udl.rafiqstudent.data.Slide
+import com.udl.rafiqstudent.data.UdlDataset
+import com.udl.rafiqstudent.domain.CertEngine
+import com.udl.rafiqstudent.domain.INSTITUTION_BENCHMARK
+import com.udl.rafiqstudent.domain.InternshipRequestData
+import com.udl.rafiqstudent.domain.LmdEngine
+import com.udl.rafiqstudent.domain.QuizResult
+import com.udl.rafiqstudent.domain.QuizSession
+import com.udl.rafiqstudent.domain.TextTools
+import com.udl.rafiqstudent.domain.Util
+import com.udl.rafiqstudent.domain.exportBackupFile
+import com.udl.rafiqstudent.domain.exportExposeToHtml
+import com.udl.rafiqstudent.domain.exportExposeToPptx
+import com.udl.rafiqstudent.domain.exportTextFile
+import com.udl.rafiqstudent.domain.printExposePdf
+import com.udl.rafiqstudent.domain.printInternshipRequestA4
+import com.udl.rafiqstudent.ui.theme.AField
+import com.udl.rafiqstudent.ui.theme.AuroraButton
+import com.udl.rafiqstudent.ui.theme.BarChart
+import com.udl.rafiqstudent.ui.theme.ChipRow
+import com.udl.rafiqstudent.ui.theme.DarkAurora
+import com.udl.rafiqstudent.ui.theme.Dim
+import com.udl.rafiqstudent.ui.theme.GlassCard
+import com.udl.rafiqstudent.ui.theme.LocalAurora
+import com.udl.rafiqstudent.ui.theme.LocalLang
+import com.udl.rafiqstudent.ui.theme.LocalRole
+import com.udl.rafiqstudent.ui.theme.PieChart
+import com.udl.rafiqstudent.ui.theme.Pill
+import com.udl.rafiqstudent.ui.theme.ProgressBar
+import com.udl.rafiqstudent.ui.theme.RadarChart
+import com.udl.rafiqstudent.ui.theme.RoleNote
+import com.udl.rafiqstudent.ui.theme.ScreenHeader
+import com.udl.rafiqstudent.ui.theme.SectionTitle
+import com.udl.rafiqstudent.ui.theme.StatTile
+import com.udl.rafiqstudent.ui.theme.Txt
+import com.udl.rafiqstudent.ui.theme.copyToClipboard
+import com.udl.rafiqstudent.ui.theme.t
+import com.udl.rafiqstudent.ui.theme.toast
+import com.udl.rafiqstudent.data.AppLang
+import com.udl.rafiqstudent.data.AppRole
+import kotlinx.coroutines.delay
+
+enum class Dest { HOME, INTERNSHIP, EXPOSE, ACADEMIA, MARKET, ROADMAP, LOGISTICS, PITCH }
+
+// ─────────────────────────────────────────────────────────────
+//  Shared helpers
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 170.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+    )
+}
+
+@Composable
+fun IconBtn(icon: ImageVector, onClick: () -> Unit, tint: Color = LocalAurora.current.text, size: Int = 38) {
+    val c = LocalAurora.current
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(c.border.copy(alpha = 0.5f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size((size * 0.5f).dp))
+    }
+}
+
+private fun toD(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+
+private fun langOf(code: String): AppLang = AppLang.from(code)
+
+// ═════════════════════════════════════════════════════════════
+//  1) HOME
+// ═════════════════════════════════════════════════════════════
+
+@Composable
+fun TramLine() {
+    val c = LocalAurora.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val lang = LocalLang.current
+    val inf = rememberInfiniteTransition(label = "tram")
+    val p by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "tramProgress"
+    )
+    val stations = UdlDataset.tramLine
+    Column(Modifier.fillMaxWidth()) {
+        Canvas(Modifier.fillMaxWidth().height(36.dp)) {
+            val n = stations.size
+            val slot = size.width / n
+            fun x(i: Float): Float {
+                val raw = slot * (i + 0.5f)
+                return if (rtl) size.width - raw else raw
+            }
+            val y = size.height / 2f
+            val tp = p * (n - 1)
+            drawLine(c.indigo.copy(alpha = 0.45f), Offset(x(0f), y), Offset(x(n - 1f), y), 8f, StrokeCap.Round)
+            drawLine(c.coral, Offset(x(0f), y), Offset(x(tp), y), 8f, StrokeCap.Round)
+            for (i in 0 until n) {
+                val center = Offset(x(i.toFloat()), y)
+                drawCircle(if (i <= tp) c.coral else c.card, 10f, center)
+                drawCircle(c.indigo, 10f, center, style = Stroke(4f))
+            }
+            drawCircle(c.gold, 14f, Offset(x(tp), y))
+            drawCircle(Color.White, 5f, Offset(x(tp), y))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            stations.forEach { s ->
+                Txt(
+                    if (lang == AppLang.AR) s.nameAr else s.nameFr,
+                    Modifier.weight(1f).padding(horizontal = 1.dp),
+                    size = 9.sp, align = TextAlign.Center, color = c.textDim, maxLines = 3
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(state: AppState, go: (Dest) -> Unit) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    val role = LocalRole.current
+    val lang = LocalLang.current
+    val annual = LmdEngine.annualAverage(d.modules)
+
+    val msgSaved = t("تم حفظ النسخة الاحتياطية ✅", "Sauvegarde enregistrée ✅", "Backup saved ✅")
+    val msgRestored = t("تمت استعادة البيانات بنجاح ✅", "Données restaurées ✅", "Data restored ✅")
+    val msgFail = t("تعذّر تنفيذ العملية ❌", "Opération impossible ❌", "Operation failed ❌")
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(state.exportJson().toByteArray(Charsets.UTF_8)) }
+                toast(ctx, msgSaved)
+            } catch (e: Exception) {
+                toast(ctx, msgFail)
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                toast(ctx, if (state.importJson(text)) msgRestored else msgFail)
+            } catch (e: Exception) {
+                toast(ctx, msgFail)
+            }
+        }
+    }
+
+    ScreenColumn {
+        // Welcome card
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill(t("القرار الوزاري 1275", "Arrêté ministériel 1275", "Ministerial Decision 1275"), c.gold)
+                Spacer(Modifier.width(8.dp))
+                Pill(role.emoji + " " + role.label(lang), c.indigo)
+            }
+            Txt(
+                t("مرحباً ${d.studentName.ifBlank { "بك" }} 👋", "Bonjour ${d.studentName.ifBlank { "" }} 👋", "Welcome ${d.studentName} 👋"),
+                Modifier.padding(top = 10.dp), 24.sp, FontWeight.ExtraBold
+            )
+            Dim(
+                t(
+                    "رفيق الطالب SBA — جامعة جيلالي ليابس، سيدي بلعباس • يعمل 100% بدون إنترنت",
+                    "Compagnon de l'étudiant SBA — Université Djillali Liabès • 100% hors-ligne",
+                    "Student Companion SBA — Djillali Liabès University • 100% offline"
+                ), size = 13.sp
+            )
+        }
+
+        // Profile editor
+        if (role == AppRole.STUDENT || role == AppRole.SUPERVISOR || role == AppRole.COMPANY) {
+            var edit by remember { mutableStateOf(d.studentName.isBlank() && d.companyName.isBlank()) }
+            GlassCard {
+                Row(Modifier.fillMaxWidth().clickable { edit = !edit }, verticalAlignment = Alignment.CenterVertically) {
+                    Txt(
+                        if (role == AppRole.COMPANY) t("🏢 ملف المؤسسة", "🏢 Profil entreprise", "🏢 Company profile")
+                        else t("🪪 ملفي الشخصي", "🪪 Mon profil", "🪪 My profile"),
+                        Modifier.weight(1f), 16.sp, FontWeight.Bold
+                    )
+                    Dim(if (edit) "▲" else "▼", size = 14.sp)
+                }
+                if (edit) {
+                    Spacer(Modifier.height(8.dp))
+                    when (role) {
+                        AppRole.COMPANY -> AField(d.companyName, { v -> state.update { copy(companyName = v) } }, t("اسم المؤسسة", "Nom de l'entreprise", "Company name"))
+                        AppRole.SUPERVISOR -> AField(d.supervisorName, { v -> state.update { copy(supervisorName = v) } }, t("اسم الأستاذ المشرف", "Nom de l'encadreur", "Supervisor name"))
+                        else -> {
+                            AField(d.studentName, { v -> state.update { copy(studentName = v) } }, t("الاسم واللقب", "Nom et prénom", "Full name"))
+                            Spacer(Modifier.height(8.dp))
+                            AField(d.matricule, { v -> state.update { copy(matricule = v) } }, t("رقم التسجيل", "Matricule", "Student ID"))
+                            Spacer(Modifier.height(8.dp))
+                            AField(d.specialty, { v -> state.update { copy(specialty = v) } }, t("التخصص", "Spécialité", "Major"))
+                            Spacer(Modifier.height(8.dp))
+                            val faculties = UdlDataset.facilities.filter { it.category == FacilityCategory.FACULTY }
+                            val idx = faculties.indexOfFirst { it.nameAr == d.faculty }
+                            ChipRow(
+                                faculties.map { if (lang == AppLang.AR) it.nameAr.removePrefix("كلية ") else it.nameFr.removePrefix("Faculté ").take(24) },
+                                idx, { i -> state.update { copy(faculty = faculties[i].nameAr) } }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            val levels = listOf("L1", "L2", "L3", "M1", "M2")
+                            ChipRow(levels, levels.indexOf(d.level), { i -> state.update { copy(level = levels[i]) } })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Role-specific live status
+        GlassCard {
+            when (role) {
+                AppRole.STUDENT -> {
+                    Txt(t("📊 حالتي الحية", "📊 Mon état en direct", "📊 My live status"), size = 16.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(annual.toInt(), "/20", t("معدل LMD", "Moyenne LMD", "LMD avg"), Modifier.weight(1f))
+                        StatTile(d.cert?.score?.toInt() ?: 0, "%", t("شهادة الكفاءة", "Certificat", "Certificate"), Modifier.weight(1f))
+                        StatTile(d.savedOffers.size, "", t("عروض محفوظة", "Offres", "Saved offers"), Modifier.weight(1f))
+                    }
+                    Dim(
+                        if (d.cert != null) d.cert.code else t("لم تجتز اختبار الكفاءة بعد", "Test non passé", "Assessment not taken yet"),
+                        Modifier.padding(top = 8.dp)
+                    )
+                }
+                AppRole.SUPERVISOR -> {
+                    Txt(t("👨‍🏫 لوحة الأستاذ المشرف", "👨‍🏫 Espace encadreur", "👨‍🏫 Supervisor panel"), size = 16.sp, weight = FontWeight.Bold)
+                    Dim(t("اعتمد طلبات التربص (التوقيع باسمك)، وانشر الدروس والامتحانات في بنك المحاضرات.", "Validez les demandes de stage et publiez des cours.", "Endorse internship requests and publish course material."), Modifier.padding(top = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(d.userBank.size, "", t("ملفات منشورة", "Fichiers publiés", "Published files"), Modifier.weight(1f))
+                        StatTile(d.cert?.score?.toInt() ?: 0, "%", t("نتيجة الطالب", "Score étudiant", "Student score"), Modifier.weight(1f))
+                    }
+                }
+                AppRole.COMPANY -> {
+                    Txt(t("🏢 لوحة المؤسسة", "🏢 Espace entreprise", "🏢 Company panel"), size = 16.sp, weight = FontWeight.Bold)
+                    Dim(t("انشر عروض التربص وتحقق من رموز الشهادات رياضياً وفورياً.", "Publiez des offres et vérifiez les certificats instantanément.", "Publish offers and verify certificate codes instantly."), Modifier.padding(top = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(d.userOffers.size, "", t("عروضي", "Mes offres", "My offers"), Modifier.weight(1f))
+                        StatTile(UdlDataset.offers.size, "", t("عروض المنصة", "Offres plateforme", "Platform offers"), Modifier.weight(1f))
+                    }
+                }
+                AppRole.COMMITTEE -> {
+                    val filled = UdlDataset.bmcBlocks.count { (k, v) -> (d.bmc[k] ?: v).isNotBlank() }
+                    Txt(t("⚖️ لوحة لجنة القرار 1275", "⚖️ Espace comité 1275", "⚖️ Committee 1275 panel"), size = 16.sp, weight = FontWeight.Bold)
+                    Dim(t("راجع نموذج العمل (BMC) والتحليلات الحية في شاشة «القرار 1275».", "Consultez le BMC et les analyses dans l'écran 1275.", "Review the BMC and live analytics in the 1275 screen."), Modifier.padding(top = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(filled, "/9", t("محاور BMC", "Blocs BMC", "BMC blocks"), Modifier.weight(1f))
+                        StatTile(d.earnings, "", t("أرباح المنصة", "Gains", "Earnings"), Modifier.weight(1f))
+                    }
+                    AuroraButton(t("افتح ملف القرار 1275", "Ouvrir le dossier 1275", "Open 1275 file"), { go(Dest.PITCH) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            }
+        }
+
+        // Backup & restore
+        GlassCard {
+            Txt(t("💾 النسخ الاحتياطي والاستعادة (JSON)", "💾 Sauvegarde & restauration (JSON)", "💾 Backup & restore (JSON)"), size = 16.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraButton(t("حفظ", "Enregistrer", "Save"), { exportLauncher.launch("rafiq_backup_" + Util.today() + ".json") }, Modifier.weight(1f), Icons.Rounded.Backup)
+                AuroraButton(t("استعادة", "Restaurer", "Restore"), { importLauncher.launch("*/*") }, Modifier.weight(1f), Icons.Rounded.Restore, filled = false)
+                AuroraButton(t("مشاركة", "Partager", "Share"), { exportBackupFile(ctx, state.exportJson()) }, Modifier.weight(1f), Icons.Rounded.Share, filled = false)
+            }
+        }
+
+        // Tram
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt("🚋", size = 22.sp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Txt(t("ترامواي سيدي بلعباس", "Tramway de Sidi Bel Abbès", "Sidi Bel Abbès Tramway"), size = 16.sp, weight = FontWeight.Bold)
+                    Dim(t("الخط الحقيقي • ${UdlDataset.TRAM_LENGTH_KM} كم • 6 محطات", "Ligne réelle • ${UdlDataset.TRAM_LENGTH_KM} km • 6 stations", "Real line • ${UdlDataset.TRAM_LENGTH_KM} km • 6 stops"))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TramLine()
+        }
+
+        // Live counters
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(28, "", t("مرفق", "services", "facilities"), Modifier.weight(1f))
+            StatTile(4, "", t("محاور كفاءة", "axes", "skill axes"), Modifier.weight(1f))
+            StatTile(80, "%", t("حصة المؤلف", "auteur", "author share"), Modifier.weight(1f))
+        }
+
+        // Quick access
+        SectionTitle(t("الوصول السريع", "Accès rapide", "Quick access"))
+        val quick = listOf(
+            Triple(Dest.INTERNSHIP, "💼", t("التربصات", "Stages", "Internships")),
+            Triple(Dest.EXPOSE, "🎞️", t("مُعرِض", "Mu'ridh", "Mu'ridh")),
+            Triple(Dest.ACADEMIA, "🎓", t("الأكاديميا", "Académie", "Academia")),
+            Triple(Dest.MARKET, "🛒", t("السوق 80/20", "Marché 80/20", "Market 80/20")),
+            Triple(Dest.ROADMAP, "🗺️", t("المنحة والمسار", "Bourse & parcours", "Roadmap & grant")),
+            Triple(Dest.LOGISTICS, "📍", t("المرافق والسكن", "Services & logement", "Services & housing")),
+            Triple(Dest.PITCH, "⚖️", t("القرار 1275", "Décision 1275", "Decision 1275")),
+            Triple(Dest.HOME, "🌐", t("3 لغات • 4 أدوار", "3 langues • 4 rôles", "3 langs • 4 roles"))
+        )
+        quick.chunked(2).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { (dest, emoji, label) ->
+                    GlassCard(Modifier.weight(1f), onClick = { go(dest) }, padding = 14.dp) {
+                        Txt(emoji, size = 26.sp)
+                        Txt(label, Modifier.padding(top = 4.dp), 14.sp, FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  2) INTERNSHIPS
+// ═════════════════════════════════════════════════════════════
+
+@Composable
+private fun QuizRunner(session: QuizSession) {
+    val c = LocalAurora.current
+    val lang = LocalLang.current
+    session.current?.let { q ->
+        var remaining by remember(q.id) { mutableIntStateOf(session.secondsPerQuestion) }
+        LaunchedEffect(q.id) {
+            while (remaining > 0) {
+                delay(1000)
+                remaining--
+            }
+            session.timeout()
+        }
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill(t("السؤال ", "Question ", "Question ") + (session.answeredCount + 1) + "/" + session.total, c.indigo)
+                Spacer(Modifier.width(8.dp))
+                Pill("L" + q.level, if (q.level == 1) c.good else if (q.level == 2) c.gold else c.bad)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Rounded.Timer, null, tint = if (remaining <= 10) c.bad else c.coral, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Txt("$remaining s", size = 14.sp, weight = FontWeight.Bold, color = if (remaining <= 10) c.bad else c.text)
+            }
+            Spacer(Modifier.height(8.dp))
+            ProgressBar(remaining / session.secondsPerQuestion.toFloat(), color = if (remaining <= 10) c.bad else c.coral)
+            Spacer(Modifier.height(12.dp))
+            Txt(q.text, size = 16.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            q.options.forEachIndexed { i, opt ->
+                Box(
+                    Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(c.border.copy(alpha = 0.35f))
+                        .border(1.dp, c.border, RoundedCornerShape(14.dp))
+                        .clickable { session.answer(i) }.padding(12.dp)
+                ) {
+                    Txt(opt, size = 14.sp)
+                }
+            }
+            Dim(
+                when (lang) {
+                    AppLang.AR -> "الصعوبة تتكيف تلقائياً مع إجاباتك (L1 ↔ L2 ↔ L3)"
+                    AppLang.FR -> "La difficulté s'adapte à vos réponses (L1 ↔ L2 ↔ L3)"
+                    AppLang.EN -> "Difficulty adapts to your answers (L1 ↔ L2 ↔ L3)"
+                }, Modifier.padding(top = 6.dp), 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun InternshipScreen(state: AppState) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    val role = LocalRole.current
+    val lang = LocalLang.current
+
+    val tabIds = when (role) {
+        AppRole.STUDENT -> listOf("offers", "test", "cert")
+        AppRole.SUPERVISOR -> listOf("offers", "cert", "verify")
+        AppRole.COMPANY -> listOf("offers", "publish", "verify")
+        AppRole.COMMITTEE -> listOf("offers", "verify")
+    }
+    val tabLabels = tabIds.map {
+        when (it) {
+            "offers" -> t("العروض", "Offres", "Offers")
+            "test" -> t("اختبار الكفاءة", "Test", "Assessment")
+            "cert" -> t("شهادتي وطلبي", "Certificat & demande", "Certificate & request")
+            "publish" -> t("نشر عرض", "Publier", "Publish")
+            else -> t("التحقق", "Vérifier", "Verify")
+        }
+    }
+    var tab by remember(role) { mutableIntStateOf(0) }
+    val current = tabIds.getOrElse(tab) { "offers" }
+
+    val trackNames = UdlDataset.trackNames.map { if (lang == AppLang.AR) it.first else if (lang == AppLang.FR) it.second else it.third }
+    val allOffers = UdlDataset.offers + d.userOffers
+    val msgNeedCert = t("اجتز اختبار الكفاءة أولاً لإرفاق الشهادة", "Passez d'abord le test", "Take the assessment first")
+
+    fun requestFor(o: Offer) = InternshipRequestData(
+        d.studentName, d.matricule, d.faculty, d.specialty, d.level, o.company, o.title, o.duration,
+        d.cert?.code ?: "—", d.cert?.score ?: 0.0, d.supervisorName
+    )
+
+    ScreenColumn {
+        ScreenHeader(
+            t("التربصات والكفاءات", "Stages & compétences", "Internships & skills"),
+            t("اختبار تكيفي • شهادة موثقة • طلب A4 رسمي", "Test adaptatif • certificat vérifié • demande A4", "Adaptive test • verified certificate • A4 request"),
+            "💼"
+        )
+        ChipRow(tabLabels, tab, { tab = it })
+
+        when (current) {
+            "offers" -> {
+                var filter by remember { mutableIntStateOf(0) }
+                ChipRow(listOf(t("الكل", "Tous", "All")) + trackNames.map { it.substringBefore("(").trim().take(22) }, filter, { filter = it })
+                val list = allOffers.filter { filter == 0 || it.field == filter - 1 }
+                if (list.isEmpty()) Dim(t("لا توجد عروض في هذا المسار.", "Aucune offre.", "No offers."))
+                list.forEach { o ->
+                    GlassCard {
+                        Txt(o.company, size = 15.sp, weight = FontWeight.Bold)
+                        Txt(o.title, Modifier.padding(top = 2.dp), 13.sp)
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Pill(trackNames[o.field].substringBefore("(").trim().take(18), c.indigo)
+                            Pill(o.duration, c.coral)
+                            Pill(o.commune, c.good)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (role == AppRole.STUDENT) {
+                                val saved = o.id in d.savedOffers
+                                AuroraButton(
+                                    if (saved) t("محفوظ", "Enregistré", "Saved") else t("حفظ", "Enregistrer", "Save"),
+                                    { state.update { copy(savedOffers = if (saved) savedOffers - o.id else savedOffers + o.id) } },
+                                    Modifier.weight(1f), if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, filled = false
+                                )
+                            }
+                            if (role == AppRole.STUDENT || role == AppRole.SUPERVISOR) {
+                                AuroraButton(t("طلب A4", "Demande A4", "A4 request"), {
+                                    if (d.cert == null) toast(ctx, msgNeedCert) else printInternshipRequestA4(ctx, requestFor(o))
+                                }, Modifier.weight(1f), Icons.Rounded.Print)
+                            }
+                            if (role == AppRole.COMPANY && o.mine) {
+                                AuroraButton(t("حذف", "Supprimer", "Delete"), {
+                                    state.update { copy(userOffers = userOffers.filter { it.id != o.id }) }
+                                }, Modifier.weight(1f), Icons.Rounded.Delete, filled = false)
+                            }
+                        }
+                    }
+                }
+            }
+
+            "test" -> {
+                var trackSel by remember { mutableIntStateOf(0) }
+                var session by remember { mutableStateOf<QuizSession?>(null) }
+                var result by remember { mutableStateOf<QuizResult?>(null) }
+                val s = session
+                LaunchedEffect(s?.finished) {
+                    val ss = session
+                    if (ss != null && ss.finished && result == null) {
+                        val r = ss.result(LmdEngine.annualAverage(d.modules))
+                        result = r
+                        val code = CertEngine.issue(d.matricule, d.studentName, ss.track, r.score)
+                        state.update {
+                            copy(cert = Certificate(code, ss.track, r.score, r.tech, r.sjt, r.digital, r.academic, Util.today()))
+                        }
+                    }
+                }
+                if (s == null) {
+                    GlassCard {
+                        Txt(t("اختر مسارك", "Choisissez votre filière", "Choose your track"), size = 16.sp, weight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        ChipRow(trackNames.map { it.substringBefore("(").trim().take(24) }, trackSel, { trackSel = it })
+                        Dim(trackNames[trackSel], Modifier.padding(top = 8.dp))
+                        Dim(t("9 أسئلة علمية • 45 ثانية لكل سؤال • صعوبة تكيفية", "9 questions • 45 s chacune • difficulté adaptative", "9 questions • 45 s each • adaptive difficulty"), Modifier.padding(top = 4.dp))
+                        Txt("Score = 0.40×Tech + 0.30×SJT + 0.20×Digital + 0.10×Academic", Modifier.padding(top = 8.dp), 12.sp, color = c.gold)
+                        AuroraButton(t("ابدأ الاختبار", "Commencer", "Start test"), {
+                            result = null
+                            session = QuizSession(trackSel)
+                        }, Modifier.fillMaxWidth().padding(top = 12.dp), Icons.Rounded.Timer)
+                    }
+                } else if (!s.finished) {
+                    QuizRunner(s)
+                } else {
+                    val r = result
+                    if (r != null) {
+                        GlassCard {
+                            Txt(t("🎉 النتيجة الموزونة", "🎉 Score pondéré", "🎉 Weighted score"), size = 16.sp, weight = FontWeight.Bold)
+                            Txt(Util.fmt2(r.score) + " / 100", Modifier.padding(top = 4.dp), 34.sp, FontWeight.ExtraBold, color = c.coral)
+                            val axes = listOf(
+                                t("التقني", "Technique", "Technical") to r.tech,
+                                t("المواقف", "SJT", "SJT") to r.sjt,
+                                t("الرقمي", "Numérique", "Digital") to r.digital,
+                                t("الأكاديمي", "Académique", "Academic") to r.academic
+                            )
+                            axes.forEach { (name, v) ->
+                                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Txt(name, Modifier.width(90.dp), 12.sp)
+                                    ProgressBar((v / 100.0).toFloat(), Modifier.weight(1f))
+                                    Txt(Util.fmt(v), Modifier.width(40.dp), 12.sp, align = TextAlign.End)
+                                }
+                            }
+                            Dim(t("تم إصدار شهادة الكفاءة وحفظها. انتقل إلى «شهادتي وطلبي».", "Certificat émis et enregistré.", "Certificate issued and saved."), Modifier.padding(top = 8.dp))
+                            AuroraButton(t("إعادة الاختبار", "Refaire", "Retake"), { session = null; result = null }, Modifier.fillMaxWidth().padding(top = 8.dp), filled = false)
+                        }
+                    }
+                }
+            }
+
+            "cert" -> {
+                val cert = d.cert
+                if (role == AppRole.SUPERVISOR) {
+                    GlassCard {
+                        AField(d.supervisorName, { v -> state.update { copy(supervisorName = v) } }, t("اسمك كأستاذ مشرف (يظهر في الطلب)", "Votre nom d'encadreur", "Your supervisor name"))
+                    }
+                }
+                if (cert == null) {
+                    GlassCard { Dim(t("لا توجد شهادة بعد. اجتز اختبار الكفاءة من تبويب «اختبار الكفاءة».", "Pas de certificat.", "No certificate yet. Take the assessment.")) }
+                } else {
+                    GlassCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Verified, null, tint = c.good)
+                            Spacer(Modifier.width(6.dp))
+                            Txt(t("شهادة كفاءة موثقة", "Certificat vérifié", "Verified certificate"), size = 16.sp, weight = FontWeight.Bold)
+                        }
+                        Txt(cert.code, Modifier.padding(top = 8.dp), 14.sp, FontWeight.Bold, color = c.gold)
+                        Dim(trackNames.getOrElse(cert.track) { "" } + " • " + cert.date)
+                        Txt(Util.fmt2(cert.score) + " / 100", Modifier.padding(top = 4.dp), 28.sp, FontWeight.ExtraBold, color = c.coral)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            AuroraButton(t("نسخ الرمز", "Copier", "Copy"), { copyToClipboard(ctx, cert.code); toast(ctx, "✓") }, Modifier.weight(1f), Icons.Rounded.ContentCopy, filled = false)
+                        }
+                    }
+                    GlassCard {
+                        Txt(t("📡 كفاءتي مقابل معيار المؤسسات", "📡 Mon profil vs référence entreprises", "📡 My profile vs institutions benchmark"), size = 15.sp, weight = FontWeight.Bold)
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Pill(t("أنا", "Moi", "Me"), c.coral)
+                            Pill(t("معيار المؤسسات", "Référence", "Benchmark"), c.indigo)
+                        }
+                        RadarChart(
+                            listOf(t("تقني", "Tech", "Tech"), t("مواقف", "SJT", "SJT"), t("رقمي", "Num.", "Digital"), t("أكاديمي", "Acad.", "Acad.")),
+                            listOf(cert.tech, cert.sjt, cert.digital, cert.academic).map { (it / 100.0).toFloat() },
+                            INSTITUTION_BENCHMARK.map { (it / 100.0).toFloat() },
+                            Modifier.fillMaxWidth().height(260.dp)
+                        )
+                    }
+                    SectionTitle(t("اختر عرضاً لطباعة طلب التربص الرسمي", "Choisissez une offre pour imprimer la demande", "Pick an offer to print the official request"))
+                    allOffers.forEach { o ->
+                        GlassCard(padding = 12.dp) {
+                            Txt(o.company, size = 14.sp, weight = FontWeight.Bold)
+                            Dim(o.title)
+                            AuroraButton(t("طباعة / حفظ PDF (A4)", "Imprimer / PDF (A4)", "Print / save PDF (A4)"), {
+                                printInternshipRequestA4(ctx, requestFor(o))
+                            }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.Print)
+                        }
+                    }
+                }
+            }
+
+            "publish" -> {
+                var company by remember { mutableStateOf(d.companyName) }
+                var title by remember { mutableStateOf("") }
+                var fieldSel by remember { mutableIntStateOf(0) }
+                var commune by remember { mutableStateOf("سيدي بلعباس") }
+                var duration by remember { mutableStateOf("شهران") }
+                val msgOk = t("تم نشر العرض ✅", "Offre publiée ✅", "Offer published ✅")
+                val msgMissing = t("أكمل اسم المؤسسة وعنوان العرض", "Complétez les champs", "Fill company and title")
+                GlassCard {
+                    Txt(t("نشر عرض تربص جديد", "Publier une offre", "Publish a new offer"), size = 16.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    AField(company, { company = it }, t("اسم المؤسسة", "Entreprise", "Company"))
+                    Spacer(Modifier.height(8.dp))
+                    AField(title, { title = it }, t("عنوان / موضوع التربص", "Sujet du stage", "Internship title"))
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow(trackNames.map { it.substringBefore("(").trim().take(22) }, fieldSel, { fieldSel = it })
+                    Spacer(Modifier.height(8.dp))
+                    AField(commune, { commune = it }, t("البلدية", "Commune", "Municipality"))
+                    Spacer(Modifier.height(8.dp))
+                    AField(duration, { duration = it }, t("المدة", "Durée", "Duration"))
+                    AuroraButton(t("نشر العرض", "Publier", "Publish"), {
+                        if (company.isBlank() || title.isBlank()) toast(ctx, msgMissing) else {
+                            state.update {
+                                copy(
+                                    companyName = company,
+                                    userOffers = userOffers + Offer(Util.uid("of"), company.trim(), title.trim(), fieldSel, commune.trim(), duration.trim(), true)
+                                )
+                            }
+                            title = ""
+                            toast(ctx, msgOk)
+                        }
+                    }, Modifier.fillMaxWidth().padding(top = 12.dp), Icons.Rounded.Upload)
+                }
+            }
+
+            else -> {
+                var code by remember { mutableStateOf("") }
+                var verdict by remember { mutableStateOf<Boolean?>(null) }
+                GlassCard {
+                    Txt(t("التحقق الرياضي الفوري من رمز الشهادة", "Vérification instantanée du certificat", "Instant certificate verification"), size = 16.sp, weight = FontWeight.Bold)
+                    Dim(t("يُفحص الرمز عبر مجموع تحقق SHA-256 دون الحاجة للإنترنت.", "Contrôle par somme SHA-256, sans Internet.", "Checked via a SHA-256 checksum, no Internet needed."), Modifier.padding(top = 2.dp))
+                    Spacer(Modifier.height(8.dp))
+                    AField(code, { code = it; verdict = null }, "UDL-1275-XXXXXXXXXXXX-XXXX")
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AuroraButton(t("تحقق", "Vérifier", "Verify"), { verdict = CertEngine.verify(code) }, Modifier.weight(1f), Icons.Rounded.Verified)
+                        d.cert?.let { cc ->
+                            AuroraButton(t("رمز شهادتي", "Mon code", "My code"), { code = cc.code; verdict = null }, Modifier.weight(1f), filled = false)
+                        }
+                    }
+                    verdict?.let { ok ->
+                        Spacer(Modifier.height(10.dp))
+                        Txt(
+                            if (ok) t("✅ رمز صحيح وموثق", "✅ Code valide", "✅ Valid, authentic code")
+                            else t("❌ رمز غير صالح أو تم التلاعب به", "❌ Code invalide", "❌ Invalid or tampered code"),
+                            size = 15.sp, weight = FontWeight.Bold, color = if (ok) c.good else c.bad
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  3) EXPOSE (presentation maker)
+// ═════════════════════════════════════════════════════════════
+
+private val GOLD = Color(0xFFFFD60A)
+private val AAA_BG = Color(0xFF05070A)
+
+@Composable
+fun SlideView(s: Slide, index: Int, total: Int, fontSp: Int, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalAurora provides DarkAurora) {
+        val cover = index == 0 && s.style == 0
+        Column(
+            modifier.background(AAA_BG).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = if (cover) Alignment.CenterHorizontally else Alignment.Start
+        ) {
+            if (cover) Spacer(Modifier.height(30.dp))
+            Txt(s.title, size = (fontSp + if (cover) 14 else 8).sp, weight = FontWeight.ExtraBold, color = GOLD, align = if (cover) TextAlign.Center else null)
+            val hasData = s.labels.isNotEmpty()
+            when (s.style) {
+                1 -> s.bullets.chunked(2).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { b ->
+                            Box(Modifier.weight(1f).border(2.dp, GOLD, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                                Txt(b, size = fontSp.sp, color = Color.White)
+                            }
+                        }
+                        if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                2 -> {
+                    if (hasData) SlideTable(s, fontSp)
+                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                }
+                3 -> {
+                    if (hasData) BarChart(s.labels, s.values, Modifier.fillMaxWidth().height(190.dp))
+                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                }
+                4 -> {
+                    if (hasData) {
+                        SlideTable(s, fontSp)
+                        BarChart(s.labels, s.values, Modifier.fillMaxWidth().height(170.dp))
+                    }
+                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                }
+                5 -> {
+                    if (hasData) PieChart(s.labels, s.values)
+                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                }
+                else -> s.bullets.forEach {
+                    Txt(if (cover) it else "• $it", size = fontSp.sp, color = Color.White, align = if (cover) TextAlign.Center else null)
+                }
+            }
+            Dim("${index + 1} / $total", size = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun SlideTable(s: Slide, fontSp: Int) {
+    Column(Modifier.fillMaxWidth().border(1.dp, Color.White, RoundedCornerShape(10.dp))) {
+        s.labels.forEachIndexed { i, l ->
+            Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                Txt(l, Modifier.weight(1f), (fontSp - 2).sp, FontWeight.Bold, GOLD)
+                Txt(Util.fmt(s.values.getOrElse(i) { 0.0 }), size = (fontSp - 2).sp, color = Color.White)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ExposeViewer(slides: List<Slide>, fontSize: Int, onFont: (Int) -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val pager = rememberPagerState(pageCount = { slides.size })
+        Box(Modifier.fillMaxSize().background(AAA_BG)) {
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 56.dp, bottom = 70.dp)) {
+                    SlideView(slides[page], page, slides.size, fontSize, Modifier.fillMaxWidth())
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp).align(Alignment.TopCenter),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconBtn(Icons.Rounded.Close, onClose, Color.White)
+                Spacer(Modifier.weight(1f))
+                listOf(18, 20, 24).forEach { sz ->
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (sz == fontSize) GOLD else Color(0xFF1B2230))
+                            .clickable { onFont(sz) }.padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Txt("A $sz", size = 12.sp, weight = FontWeight.Bold, color = if (sz == fontSize) Color.Black else Color.White)
+                    }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                Txt("${pager.currentPage + 1} / ${slides.size}", size = 14.sp, color = GOLD, weight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun ExposeScreen(state: AppState) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    val slides = d.slides
+    var sel by remember { mutableIntStateOf(0) }
+    if (sel >= slides.size) sel = slides.size - 1
+    if (sel < 0) sel = 0
+    val cur = slides[sel]
+    var viewer by remember { mutableStateOf(false) }
+    var rawText by remember { mutableStateOf("") }
+
+    val styleNames = listOf(
+        t("نقاط مركزة", "Points clés", "Focus bullets"),
+        t("بطاقات", "Cartes", "Cards"),
+        t("جدول", "Tableau", "Table"),
+        t("رسم بياني", "Graphique", "Bar chart"),
+        t("جدول + رسم", "Tableau + graph", "Table + chart"),
+        t("مخطط دائري", "Camembert", "Pie chart")
+    )
+    val msgBinary = t("اختر ملفاً نصياً (txt/md/csv/html)", "Choisissez un fichier texte", "Choose a text file")
+    val msgBuilt = t("تم توليد الشرائح تلقائياً ✅", "Diapositives générées ✅", "Slides generated ✅")
+    val msgNoText = t("أدخل نصاً أولاً", "Saisissez du texte", "Enter some text first")
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                if (text.contains('\u0000')) toast(ctx, msgBinary) else rawText = text.take(200_000)
+            } catch (e: Exception) {
+                toast(ctx, msgBinary)
+            }
+        }
+    }
+
+    fun setSlide(n: Slide) {
+        val at = sel
+        state.update { copy(slides = this.slides.mapIndexed { i, s -> if (i == at) n else s }) }
+    }
+
+    if (viewer) ExposeViewer(slides, d.fontSize, { f -> state.update { copy(fontSize = f) } }, { viewer = false })
+
+    ScreenColumn {
+        ScreenHeader(
+            t("مُعرِض — صانع العروض", "Mu'ridh — Présentations", "Mu'ridh — Presentation maker"),
+            t("حفظ تلقائي • WCAG AAA • تصدير HTML / PPTX / PDF", "Sauvegarde auto • WCAG AAA • export HTML / PPTX / PDF", "Auto-save • WCAG AAA • HTML / PPTX / PDF export"),
+            "🎞️"
+        )
+        GlassCard {
+            AField(d.presentationTitle, { v -> state.update { copy(presentationTitle = v) } }, t("عنوان العرض", "Titre", "Presentation title"))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraButton(t("عرض كامل", "Plein écran", "Full screen"), { viewer = true }, Modifier.weight(1f), Icons.Rounded.Fullscreen)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraButton("HTML", { exportExposeToHtml(ctx, d.presentationTitle, slides) }, Modifier.weight(1f), Icons.Rounded.Share, filled = false)
+                AuroraButton("PPTX", { exportExposeToPptx(ctx, d.presentationTitle, slides) }, Modifier.weight(1f), Icons.Rounded.Share, filled = false)
+                AuroraButton("PDF", { printExposePdf(ctx, d.presentationTitle, slides) }, Modifier.weight(1f), Icons.Rounded.Print, filled = false)
+            }
+        }
+
+        // Slide strip
+        ChipRow(slides.mapIndexed { i, s -> "${i + 1}. " + s.title.take(14) }, sel, { sel = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconBtn(Icons.Rounded.Add, {
+                val at = sel + 1
+                state.update {
+                    val l = this.slides.toMutableList()
+                    l.add(at, Slide(0, "شريحة جديدة", listOf("نقطة رئيسية"), emptyList(), emptyList()))
+                    copy(slides = l)
+                }
+                sel = at
+            })
+            IconBtn(Icons.Rounded.ContentCopy, {
+                val at = sel + 1
+                state.update {
+                    val l = this.slides.toMutableList()
+                    l.add(at, this.slides[sel])
+                    copy(slides = l)
+                }
+                sel = at
+            })
+            IconBtn(Icons.Rounded.ArrowUpward, {
+                if (sel > 0) {
+                    val at = sel
+                    state.update {
+                        val l = this.slides.toMutableList()
+                        val tmp = l[at]; l[at] = l[at - 1]; l[at - 1] = tmp
+                        copy(slides = l)
+                    }
+                    sel = at - 1
+                }
+            })
+            IconBtn(Icons.Rounded.ArrowDownward, {
+                if (sel < slides.size - 1) {
+                    val at = sel
+                    state.update {
+                        val l = this.slides.toMutableList()
+                        val tmp = l[at]; l[at] = l[at + 1]; l[at + 1] = tmp
+                        copy(slides = l)
+                    }
+                    sel = at + 1
+                }
+            })
+            IconBtn(Icons.Rounded.Delete, {
+                if (slides.size > 1) {
+                    val at = sel
+                    state.update { copy(slides = this.slides.filterIndexed { i, _ -> i != at }) }
+                    sel = (at - 1).coerceAtLeast(0)
+                }
+            }, c.bad)
+        }
+
+        // Preview (WCAG AAA)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).border(2.dp, GOLD, RoundedCornerShape(20.dp))) {
+            SlideView(cur, sel, slides.size, d.fontSize, Modifier.fillMaxWidth())
+        }
+
+        // Editor
+        key(sel, slides.size) {
+            var title by remember { mutableStateOf(cur.title) }
+            var bullets by remember { mutableStateOf(cur.bullets.joinToString("\n")) }
+            var data by remember { mutableStateOf(Util.pairsToText(cur.labels, cur.values)) }
+            GlassCard {
+                Txt(t("✏️ محرر الشريحة", "✏️ Éditeur", "✏️ Slide editor"), size = 16.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                ChipRow(styleNames, cur.style, { i -> setSlide(cur.copy(style = i)) })
+                Spacer(Modifier.height(8.dp))
+                AField(title, { v -> title = v; setSlide(cur.copy(title = v)) }, t("عنوان الشريحة", "Titre", "Slide title"))
+                Spacer(Modifier.height(8.dp))
+                AField(bullets, { v -> bullets = v; setSlide(cur.copy(bullets = v.split("\n").filter { it.isNotBlank() })) },
+                    t("النقاط (سطر لكل نقطة)", "Points (une ligne chacun)", "Bullets (one per line)"), singleLine = false, minLines = 3)
+                if (cur.style >= 2) {
+                    Spacer(Modifier.height(8.dp))
+                    AField(data, { v ->
+                        data = v
+                        val (l, vals) = Util.parsePairs(v)
+                        setSlide(cur.copy(labels = l, values = vals))
+                    }, t("البيانات: تسمية: قيمة; تسمية: قيمة", "Données: libellé: valeur; ...", "Data: label: value; label: value"), singleLine = false, minLines = 2)
+                }
+            }
+        }
+
+        // Smart import
+        GlassCard {
+            Txt(t("📥 استيراد وتلخيص تلقائي إلى شرائح", "📥 Import & résumé automatique", "📥 Import & auto-summarize to slides"), size = 16.sp, weight = FontWeight.Bold)
+            Dim(t("الغلاف • المقدمة • المحاور بـ6 أنماط • الخاتمة • المراجع", "Couverture • intro • axes (6 styles) • conclusion • références", "Cover • intro • axes (6 styles) • conclusion • references"), Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(8.dp))
+            AField(rawText, { rawText = it }, t("الصق نصاً أو استورد ملفاً", "Collez un texte ou importez", "Paste text or import a file"), singleLine = false, minLines = 4)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraButton(t("استيراد ملف", "Importer", "Import file"), { importLauncher.launch("*/*") }, Modifier.weight(1f), Icons.Rounded.FileOpen, filled = false)
+                AuroraButton(t("ولّد الشرائح", "Générer", "Generate"), {
+                    if (rawText.isBlank()) toast(ctx, msgNoText) else {
+                        val built = TextTools.buildSlides(d.presentationTitle, d.studentName, rawText)
+                        state.update { copy(slides = built) }
+                        sel = 0
+                        toast(ctx, msgBuilt)
+                    }
+                }, Modifier.weight(1f), Icons.Rounded.Check)
+            }
+        }
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  4) ACADEMIA (LMD, bank, QCM, researcher)
+// ═════════════════════════════════════════════════════════════
+
+@Composable
+fun AcademiaScreen(state: AppState) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    val role = LocalRole.current
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = listOf(
+        t("حاسبة LMD", "Calcul LMD", "LMD calculator"),
+        t("بنك المحاضرات", "Banque", "UDL bank"),
+        t("ملخص و QCM", "Résumé & QCM", "Summary & QCM"),
+        t("حقيبة الباحث", "Chercheur", "Researcher")
+    )
+
+    ScreenColumn {
+        ScreenHeader(
+            t("الحقيبة الأكاديمية", "Portefeuille académique", "Academic toolkit"),
+            t("نظام LMD الجزائري • التعويض • الأرصدة", "Système LMD algérien • compensation • crédits", "Algerian LMD • compensation • credits"),
+            "🎓"
+        )
+        ChipRow(tabs, tab, { tab = it })
+
+        when (tab) {
+            0 -> {
+                var sem by remember { mutableIntStateOf(1) }
+                var name by remember { mutableStateOf("") }
+                var typeIdx by remember { mutableIntStateOf(0) }
+                var coef by remember { mutableStateOf("2") }
+                var credits by remember { mutableStateOf("4") }
+                var td by remember { mutableStateOf("") }
+                var exam by remember { mutableStateOf("") }
+                val types = listOf("UEF", "UEM", "UED", "UET")
+                val msgName = t("أدخل اسم المقياس", "Saisissez le nom", "Enter module name")
+                val mods = d.modules.filter { it.sem == sem }
+                val res = LmdEngine.semester(mods)
+
+                GlassCard {
+                    ChipRow(listOf("S1", "S2"), sem - 1, { sem = it + 1 })
+                    Spacer(Modifier.height(10.dp))
+                    Txt(t("إضافة مقياس", "Ajouter un module", "Add a module"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    AField(name, { name = it }, t("اسم المقياس", "Module", "Module name"))
+                    Spacer(Modifier.height(6.dp))
+                    ChipRow(types, typeIdx, { typeIdx = it })
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { AField(coef, { coef = it }, t("المعامل", "Coef", "Coef"), numeric = true) }
+                        Box(Modifier.weight(1f)) { AField(credits, { credits = it }, t("الأرصدة", "Crédits", "Credits"), numeric = true) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { AField(td, { td = it }, "TD/TP /20", numeric = true) }
+                        Box(Modifier.weight(1f)) { AField(exam, { exam = it }, t("الامتحان /20", "Examen /20", "Exam /20"), numeric = true) }
+                    }
+                    Txt("0.40 × TD/TP + 0.60 × Exam", Modifier.padding(top = 6.dp), 11.sp, color = c.gold)
+                    AuroraButton(t("إضافة", "Ajouter", "Add"), {
+                        if (name.isBlank()) toast(ctx, msgName) else {
+                            val m = LmdModule(
+                                Util.uid("md"), name.trim(), sem, types[typeIdx],
+                                toD(coef).toInt().coerceAtLeast(1), toD(credits).toInt().coerceAtLeast(0),
+                                toD(td).coerceIn(0.0, 20.0), toD(exam).coerceIn(0.0, 20.0)
+                            )
+                            state.update { copy(modules = modules + m) }
+                            name = ""; td = ""; exam = ""
+                        }
+                    }, Modifier.fillMaxWidth().padding(top = 10.dp), Icons.Rounded.Add)
+                }
+
+                GlassCard {
+                    Txt(t("نتيجة السداسي S", "Résultat du semestre S", "Semester S result") + sem, size = 15.sp, weight = FontWeight.Bold)
+                    Txt(Util.fmt2(res.average) + " / 20", Modifier.padding(top = 4.dp), 30.sp, FontWeight.ExtraBold, color = if (res.validated) c.good else c.coral)
+                    Dim(t("الأرصدة المكتسبة: ", "Crédits acquis: ", "Credits earned: ") + res.earnedCredits + " / " + res.totalCredits)
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (mods.isNotEmpty()) {
+                            Pill(if (res.validated) t("سداسي مُحقَّق", "Semestre validé", "Semester validated") else t("غير مُحقَّق", "Non validé", "Not validated"), if (res.validated) c.good else c.bad)
+                            if (res.compensated) Pill(t("تعويض تلقائي", "Compensation", "Compensation"), c.gold)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val annual = LmdEngine.annualAverage(d.modules)
+                    Dim(t("المعدل السنوي المربوط بمحور الكفاءة الأكاديمية: ", "Moyenne annuelle liée à l'axe académique: ", "Annual average linked to the academic axis: ") + Util.fmt2(annual) + "/20")
+                    ProgressBar((annual / 20.0).toFloat(), Modifier.padding(top = 4.dp))
+                }
+
+                mods.forEach { m ->
+                    val avg = LmdEngine.moduleAverage(m)
+                    GlassCard(padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Txt(m.name, size = 14.sp, weight = FontWeight.Bold)
+                                Dim(m.type + " • coef " + m.coef + " • " + m.credits + " cr • TD " + Util.fmt(m.td) + " • Ex " + Util.fmt(m.exam))
+                            }
+                            Pill(Util.fmt2(avg), if (avg >= 10) c.good else c.bad)
+                            Spacer(Modifier.width(6.dp))
+                            IconBtn(Icons.Rounded.Delete, { state.update { copy(modules = modules.filter { it.id != m.id }) } }, c.bad, 34)
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                var cat by remember { mutableIntStateOf(0) }
+                val cats = listOf("Cours", "TD/TP", "Examens")
+                var title by remember { mutableStateOf("") }
+                var catNew by remember { mutableIntStateOf(0) }
+                var content by remember { mutableStateOf("") }
+                var open by remember { mutableStateOf<String?>(null) }
+                val canPublish = role == AppRole.STUDENT || role == AppRole.SUPERVISOR
+                val msgMissing = t("أكمل العنوان والمحتوى", "Complétez les champs", "Fill title and content")
+                val msgOk = t("تم النشر في بنك UDL ✅", "Publié ✅", "Published ✅")
+                ChipRow(listOf(t("الكل", "Tous", "All")) + cats, cat, { cat = it })
+                val all = UdlDataset.seedBank + d.userBank
+                all.filter { cat == 0 || it.category == cats[cat - 1] }.forEach { f ->
+                    GlassCard(padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Txt(f.title, size = 14.sp, weight = FontWeight.Bold)
+                                Dim(f.author)
+                            }
+                            Pill(f.category, c.indigo)
+                        }
+                        if (open == f.id) Txt(f.content, Modifier.padding(top = 8.dp), 13.sp)
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AuroraButton(if (open == f.id) t("إخفاء", "Masquer", "Hide") else t("عرض", "Voir", "View"), { open = if (open == f.id) null else f.id }, Modifier.weight(1f), filled = false)
+                            AuroraButton(t("تنزيل", "Télécharger", "Download"), { exportTextFile(ctx, f.title, f.title + "\n" + f.author + "\n\n" + f.content) }, Modifier.weight(1f), Icons.Rounded.Download)
+                            if (f.id in d.userBank.map { it.id }) {
+                                IconBtn(Icons.Rounded.Delete, { state.update { copy(userBank = userBank.filter { it.id != f.id }) } }, c.bad)
+                            }
+                        }
+                    }
+                }
+                if (canPublish) {
+                    GlassCard {
+                        Txt(t("نشر ملف جديد", "Publier un fichier", "Publish a file"), size = 15.sp, weight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        AField(title, { title = it }, t("العنوان", "Titre", "Title"))
+                        Spacer(Modifier.height(6.dp))
+                        ChipRow(cats, catNew, { catNew = it })
+                        Spacer(Modifier.height(6.dp))
+                        AField(content, { content = it }, t("المحتوى", "Contenu", "Content"), singleLine = false, minLines = 4)
+                        AuroraButton(t("نشر", "Publier", "Publish"), {
+                            if (title.isBlank() || content.isBlank()) toast(ctx, msgMissing) else {
+                                val author = if (role == AppRole.SUPERVISOR) d.supervisorName.ifBlank { "أستاذ" } else d.studentName.ifBlank { "طالب" }
+                                state.update { copy(userBank = userBank + BankFile(Util.uid("bk"), title.trim(), cats[catNew], author, content.trim())) }
+                                title = ""; content = ""
+                                toast(ctx, msgOk)
+                            }
+                        }, Modifier.fillMaxWidth().padding(top = 10.dp), Icons.Rounded.Upload)
+                    }
+                } else RoleNote(t("النشر متاح للطالب والأستاذ المشرف فقط", "Publication réservée aux étudiants et encadreurs", "Publishing is for students and supervisors only"))
+            }
+
+            2 -> {
+                var text by remember { mutableStateOf("") }
+                var summary by remember { mutableStateOf<List<String>>(emptyList()) }
+                var qcm by remember { mutableStateOf<List<com.udl.rafiqstudent.domain.Qcm>>(emptyList()) }
+                var answers by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+                var graded by remember { mutableStateOf(false) }
+                val msgEmpty = t("الصق نصاً أطول (عدة جمل) أولاً", "Collez un texte plus long", "Paste a longer text first")
+                GlassCard {
+                    AField(text, { text = it }, t("الصق نص المحاضرة", "Collez le cours", "Paste lecture text"), singleLine = false, minLines = 6)
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AuroraButton(t("لخّص", "Résumer", "Summarize"), {
+                            val s = TextTools.summarize(text, 5)
+                            if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
+                        }, Modifier.weight(1f), Icons.Rounded.Check)
+                        AuroraButton(t("ولّد 5 QCM", "5 QCM", "5 MCQs"), {
+                            val q = TextTools.generateQcm(text, 5)
+                            if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
+                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false)
+                    }
+                }
+                if (summary.isNotEmpty()) {
+                    GlassCard {
+                        Txt(t("📝 الملخص المركّز", "📝 Résumé", "📝 Focused summary"), size = 15.sp, weight = FontWeight.Bold)
+                        summary.forEach { Txt("• $it", Modifier.padding(top = 6.dp), 13.sp) }
+                        AuroraButton(t("نسخ", "Copier", "Copy"), { copyToClipboard(ctx, summary.joinToString("\n") { "• $it" }); toast(ctx, "✓") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.ContentCopy, filled = false)
+                    }
+                }
+                if (qcm.isNotEmpty()) {
+                    qcm.forEachIndexed { qi, q ->
+                        GlassCard {
+                            Txt("${qi + 1}. ${q.question}", size = 14.sp, weight = FontWeight.Bold)
+                            q.options.forEachIndexed { oi, opt ->
+                                val chosen = answers[qi] == oi
+                                val color = when {
+                                    graded && oi == q.answer -> c.good
+                                    graded && chosen -> c.bad
+                                    chosen -> c.coral
+                                    else -> c.border
+                                }
+                                Box(
+                                    Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .border(1.5.dp, color, RoundedCornerShape(12.dp))
+                                        .clickable(enabled = !graded) { answers = answers + (qi to oi) }.padding(10.dp)
+                                ) { Txt(opt, size = 13.sp) }
+                            }
+                        }
+                    }
+                    if (!graded) {
+                        AuroraButton(t("صحّح", "Corriger", "Grade"), { graded = true }, Modifier.fillMaxWidth(), Icons.Rounded.Check)
+                    } else {
+                        val score = qcm.indices.count { answers[it] == qcm[it].answer }
+                        GlassCard {
+                            Txt(t("النتيجة: ", "Score: ", "Score: ") + score + " / " + qcm.size, size = 20.sp, weight = FontWeight.ExtraBold, color = if (score * 2 >= qcm.size) c.good else c.bad)
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                var authors by remember { mutableStateOf("") }
+                var year by remember { mutableStateOf("") }
+                var rTitle by remember { mutableStateOf("") }
+                var source by remember { mutableStateOf("") }
+                var url by remember { mutableStateOf("") }
+                var styleIdx by remember { mutableIntStateOf(0) }
+                var tool by remember { mutableIntStateOf(0) }
+                var when_ by remember { mutableStateOf("") }
+                var topic by remember { mutableStateOf("") }
+                val tools = listOf("SPSS", "R", "Excel")
+                val citation = if (styleIdx == 0) TextTools.apa(authors, year, rTitle, source, url) else TextTools.harvard(authors, year, rTitle, source, url)
+                val msgBook = t("تم حجز الاستشارة ✅", "Consultation réservée ✅", "Consultation booked ✅")
+                val msgMissing = t("حدد الموعد والموضوع", "Précisez date et sujet", "Provide date and topic")
+
+                GlassCard {
+                    Txt(t("📚 منسّق المراجع", "📚 Formateur de références", "📚 Reference formatter"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    ChipRow(listOf("APA 7th", "Harvard"), styleIdx, { styleIdx = it })
+                    Spacer(Modifier.height(6.dp))
+                    AField(authors, { authors = it }, t("المؤلفون (Nom, P.)", "Auteurs (Nom, P.)", "Authors (Last, F.)"))
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { AField(year, { year = it }, t("السنة", "Année", "Year"), numeric = true) }
+                        Box(Modifier.weight(2f)) { AField(source, { source = it }, t("المصدر / الناشر", "Source / éditeur", "Source / publisher")) }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    AField(rTitle, { rTitle = it }, t("العنوان", "Titre", "Title"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(url, { url = it }, "URL / DOI")
+                    Spacer(Modifier.height(8.dp))
+                    Txt(citation.ifBlank { "—" }, size = 13.sp, color = c.gold)
+                    AuroraButton(t("نسخ المرجع", "Copier", "Copy reference"), { copyToClipboard(ctx, citation); toast(ctx, "✓") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.ContentCopy)
+                }
+
+                GlassCard {
+                    Txt(t("📈 حجز استشارة إحصائية", "📈 Consultation statistique", "📈 Statistical consultation"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    ChipRow(tools, tool, { tool = it })
+                    Spacer(Modifier.height(6.dp))
+                    AField(when_, { when_ = it }, t("الموعد (مثال: 2026-03-12 10:00)", "Date (ex: 2026-03-12 10:00)", "Date (e.g. 2026-03-12 10:00)"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(topic, { topic = it }, t("الموضوع", "Sujet", "Topic"))
+                    AuroraButton(t("احجز", "Réserver", "Book"), {
+                        if (when_.isBlank() || topic.isBlank()) toast(ctx, msgMissing) else {
+                            state.update { copy(consultations = consultations + (tools[tool] + " • " + when_.trim() + " • " + topic.trim())) }
+                            when_ = ""; topic = ""
+                            toast(ctx, msgBook)
+                        }
+                    }, Modifier.fillMaxWidth().padding(top = 10.dp), Icons.Rounded.CalendarMonth)
+                    d.consultations.forEachIndexed { i, s ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Txt(s, Modifier.weight(1f), 12.sp)
+                            IconBtn(Icons.Rounded.Close, { state.update { copy(consultations = consultations.filterIndexed { j, _ -> j != i }) } }, c.bad, 30)
+                        }
+                    }
+                }
+
+                GlassCard {
+                    Txt(t("🤝 الدعم البيداغوجي (Peer Tutoring)", "🤝 Tutorat entre pairs", "🤝 Peer tutoring"), size = 15.sp, weight = FontWeight.Bold)
+                    UdlDataset.tutoringGroups.forEach { (id, label) ->
+                        val joined = id in d.tutoringJoined
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Txt(label, Modifier.weight(1f), 13.sp)
+                            AuroraButton(
+                                if (joined) t("مغادرة", "Quitter", "Leave") else t("انضمام", "Rejoindre", "Join"),
+                                { state.update { copy(tutoringJoined = if (joined) tutoringJoined - id else tutoringJoined + id) } },
+                                Modifier.width(100.dp), filled = !joined
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

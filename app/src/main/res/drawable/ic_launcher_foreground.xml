@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Graduation cap board -->
+    <path
+        android:fillColor="#EB8456"
+        android:pathData="M54,30 L88,46 L54,62 L20,46 Z" />
+    <!-- Cap base -->
+    <path
+        android:fillColor="#7688F8"
+        android:pathData="M34,56 L34,68 C34,72 44,76 54,76 C64,76 74,72 74,68 L74,56 L54,65 Z" />
+    <!-- Tassel -->
+    <path
+        android:fillColor="#FFD60A"
+        android:pathData="M86,48 L89,48 L89,66 L86,66 Z" />
+    <path
+        android:fillColor="#FFD60A"
+        android:pathData="M87.5,66 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+</vector>
