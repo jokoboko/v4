@@ -1006,7 +1006,7 @@ fun Pitch1275Screen(state: AppState) {
         GlassCard(padding = 12.dp) {
             Txt(t("جاهزية الدفاع ٪", "Prêt pour la soutenance", "Defense readiness"), size = 14.sp, weight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            ProgressBar(readiness / 100f, color = if (readiness >= 70) c.good else if (readiness >= 40) c.gold else c.coral)
+            ProgressBar((readiness / 100.0).toFloat(), color = if (readiness >= 70) c.good else if (readiness >= 40) c.gold else c.coral)
             Txt(Util.fmt(readiness) + "٪", Modifier.padding(top = 4.dp), 22.sp, FontWeight.ExtraBold, color = if (readiness >= 70) c.good else if (readiness >= 40) c.gold else c.coral)
             Dim(t("يتطلب الدفاع ٪70 فأكثر قبل حضور اللجنة", "≥ 70٪ avant la soutenance", "≥ 70% required before jury review"), size = 11.sp)
         }
