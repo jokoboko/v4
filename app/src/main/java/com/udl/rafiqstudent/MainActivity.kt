@@ -31,9 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Work
@@ -43,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,8 +64,12 @@ import androidx.core.view.WindowCompat
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import com.udl.rafiqstudent.data.AppState
+import com.udl.rafiqstudent.data.ConnectivityObserver
+import com.udl.rafiqstudent.data.NetworkStatus
+import com.udl.rafiqstudent.data.rememberNetworkStatus
 import com.udl.rafiqstudent.ui.screens.AcademiaScreen
 import com.udl.rafiqstudent.ui.screens.AiAdvisorSheet
+import com.udl.rafiqstudent.ui.screens.AiAssistantScreen
 import com.udl.rafiqstudent.ui.screens.Dest
 import com.udl.rafiqstudent.ui.screens.ExposeScreen
 import com.udl.rafiqstudent.ui.screens.HomeScreen
@@ -73,10 +81,12 @@ import com.udl.rafiqstudent.ui.screens.Pitch1275Screen
 import com.udl.rafiqstudent.ui.screens.RoadmapScreen
 import com.udl.rafiqstudent.ui.theme.AuroraBackground
 import com.udl.rafiqstudent.ui.theme.AuroraTheme
+import com.udl.rafiqstudent.ui.theme.ConnectivityBanner
 import com.udl.rafiqstudent.ui.theme.DockItem
 import com.udl.rafiqstudent.ui.theme.FloatingBottomDock
 import com.udl.rafiqstudent.ui.theme.LocalAurora
 import com.udl.rafiqstudent.ui.theme.Txt
+import com.udl.rafiqstudent.ui.theme.WebResourcesSheet
 import com.udl.rafiqstudent.ui.theme.t
 
 class MainActivity : ComponentActivity() {
@@ -89,7 +99,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private val DOCK_DESTS = listOf(
-    Dest.HOME, Dest.INTERNSHIP, Dest.EXPOSE, Dest.ACADEMIA, Dest.MARKET, Dest.ROADMAP, Dest.LOGISTICS
+    Dest.HOME, Dest.INTERNSHIP, Dest.EXPOSE, Dest.ACADEMIA, Dest.MARKET, Dest.ROADMAP, Dest.LOGISTICS, Dest.AI_ASSISTANT
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +113,20 @@ fun RafiqApp(state: AppState) {
         val c = LocalAurora.current
         var dest by remember { mutableStateOf(Dest.HOME) }
         var showAi by remember { mutableStateOf(false) }
+        var showWeb by remember { mutableStateOf(false) }
+
+        // Offline-first: single source of truth for connectivity.
+        val context = LocalContext.current
+        val observer = remember { ConnectivityObserver(context) }
+        val status by rememberNetworkStatus(observer)
+
+        // Auto-sync: whenever we come back online with queued changes, flush
+        // the offline queue to the backend.
+        LaunchedEffect(status) {
+            if (status == NetworkStatus.ONLINE && state.hasPendingSync) {
+                state.syncNow()
+            }
+        }
 
         val view = LocalView.current
         SideEffect {
@@ -123,12 +147,18 @@ fun RafiqApp(state: AppState) {
             DockItem(t("الأكاديميا", "Académie", "Academia"), Icons.Rounded.School),
             DockItem(t("السوق", "Marché", "Market"), Icons.Rounded.ShoppingBag),
             DockItem(t("المنحة", "Bourse", "Grant"), Icons.Rounded.Payments),
-            DockItem(t("المرافق", "Services", "Places"), Icons.Rounded.Apartment)
+            DockItem(t("المرافق", "Services", "Places"), Icons.Rounded.Apartment),
+            DockItem(t("المساعد", "Assistant", "Assistant"), Icons.Rounded.Send)
         )
 
         AuroraBackground {
             Column(Modifier.fillMaxSize()) {
-                TopBar(state, lang, role)
+                TopBar(state, lang, role, onOpenWeb = { showWeb = true })
+                ConnectivityBanner(
+                    status = status,
+                    hasPendingSync = state.hasPendingSync,
+                    lastSyncedAt = state.lastSyncedAt
+                )
                 Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
                     AnimatedContent(
                         targetState = dest,
@@ -143,6 +173,7 @@ fun RafiqApp(state: AppState) {
                             Dest.MARKET -> MarketScreen(state)
                             Dest.ROADMAP -> RoadmapScreen(state)
                             Dest.LOGISTICS -> LogisticsScreen(state)
+                            Dest.AI_ASSISTANT -> AiAssistantScreen(state, status)
                             Dest.PITCH -> Pitch1275Screen(state)
                         }
                     }
@@ -169,12 +200,13 @@ fun RafiqApp(state: AppState) {
             }
 
             if (showAi) AiAdvisorSheet(state) { showAi = false }
+            if (showWeb) WebResourcesSheet(status = status) { showWeb = false }
         }
     }
 }
 
 @Composable
-private fun TopBar(state: AppState, lang: AppLang, role: AppRole) {
+private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onOpenWeb: () -> Unit) {
     val d = state.data
     val c = LocalAurora.current
     var roleMenu by remember { mutableStateOf(false) }
@@ -228,6 +260,11 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole) {
         ) {
             Txt(lang.code.uppercase(), size = 12.sp, weight = FontWeight.ExtraBold, color = c.coral)
         }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Web resources (offline-capable WebView)
+        IconBtn(Icons.Rounded.Language, onOpenWeb, c.indigo, 36)
 
         Spacer(Modifier.width(8.dp))
 

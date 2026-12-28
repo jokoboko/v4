@@ -129,7 +129,7 @@ import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import kotlinx.coroutines.delay
 
-enum class Dest { HOME, INTERNSHIP, EXPOSE, ACADEMIA, MARKET, ROADMAP, LOGISTICS, PITCH }
+enum class Dest { HOME, INTERNSHIP, EXPOSE, ACADEMIA, MARKET, ROADMAP, LOGISTICS, PITCH, AI_ASSISTANT }
 
 // ─────────────────────────────────────────────────────────────
 //  Shared helpers
