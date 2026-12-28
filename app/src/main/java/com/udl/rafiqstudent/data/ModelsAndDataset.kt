@@ -343,9 +343,22 @@ class AppState(private val ctx: Context) {
 
     private fun prefs() = ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
 
+    /** Unified single-source-of-truth key for the whole student document. */
+    companion object {
+        const val STATE_KEY = "rafiq_sba_state_v2"
+        const val LEGACY_KEY = "data"
+    }
+
     private fun load(): AppData = try {
-        val raw = prefs().getString("data", null)
-        if (raw == null) AppData() else AppData.fromJson(JSONObject(raw))
+        val raw = prefs().getString(STATE_KEY, null)
+        // One-time migration: read the legacy key once, write the v2 key,
+        // and drop the legacy key so both can never disagree.
+        val migrated = raw ?: prefs().getString(LEGACY_KEY, null).also { legacy ->
+            if (legacy != null) {
+                prefs().edit().putString(STATE_KEY, legacy).remove(LEGACY_KEY).apply()
+            }
+        }
+        if (migrated == null) AppData() else AppData.fromJson(JSONObject(migrated))
     } catch (e: Exception) {
         AppData()
     }
@@ -387,7 +400,7 @@ class AppState(private val ctx: Context) {
     }
 
     fun save() {
-        prefs().edit().putString("data", data.toJson().toString()).apply()
+        prefs().edit().putString(STATE_KEY, data.toJson().toString()).apply()
     }
 
     fun exportJson(): String = data.toJson().toString(2)
