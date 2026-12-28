@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -67,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -90,12 +93,14 @@ import com.udl.rafiqstudent.data.Offer
 import com.udl.rafiqstudent.data.Slide
 import com.udl.rafiqstudent.data.UdlDataset
 import com.udl.rafiqstudent.domain.CertEngine
+import com.udl.rafiqstudent.domain.EligibilityEngine
 import com.udl.rafiqstudent.domain.INSTITUTION_BENCHMARK
 import com.udl.rafiqstudent.domain.InternshipRequestData
 import com.udl.rafiqstudent.domain.LmdEngine
 import com.udl.rafiqstudent.domain.QuizResult
 import com.udl.rafiqstudent.domain.QuizSession
 import com.udl.rafiqstudent.domain.TextTools
+import com.udl.rafiqstudent.domain.MONTHLY_SCHOLARSHIP_DA
 import com.udl.rafiqstudent.domain.Util
 import com.udl.rafiqstudent.domain.exportBackupFile
 import com.udl.rafiqstudent.domain.exportExposeToHtml
@@ -129,7 +134,7 @@ import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import kotlinx.coroutines.delay
 
-enum class Dest { HOME, INTERNSHIP, EXPOSE, ACADEMIA, MARKET, ROADMAP, LOGISTICS, PITCH }
+enum class Dest { HOME, INVENTOR, ACADEMIA, INTERNSHIP, PITCH, EXPOSE, MARKET, LOGISTICS }
 
 // ─────────────────────────────────────────────────────────────
 //  Shared helpers
@@ -351,6 +356,93 @@ fun HomeScreen(state: AppState, go: (Dest) -> Unit) {
             }
         }
 
+        // ── Branch 1: Onboarding path + eligibility (spec Branch 1) ──
+        SectionTitle(t("🗺️ مسار الطالب الجديد", "🗺️ Parcours du nouvel étudiant", "🗺️ New student roadmap"))
+        var openStep by remember { mutableIntStateOf(-1) }
+        val roadmapSteps = UdlDataset.roadmap
+        val roadProgress = d.roadmapDone.size.toFloat() / roadmapSteps.size
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("التقدم: ", "Progression: ", "Progress: ") + d.roadmapDone.size + " / " + roadmapSteps.size, size = 16.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Pill(Math.round(roadProgress * 100).toString() + "%", c.gold)
+            }
+            Spacer(Modifier.height(8.dp))
+            ProgressBar(roadProgress, color = c.coral)
+        }
+        roadmapSteps.forEachIndexed { i, s ->
+            val done = i in d.roadmapDone
+            GlassCard(padding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                        tint = if (done) c.good else c.textDim,
+                        modifier = Modifier.size(26.dp).clickable { state.update { copy(roadmapDone = if (done) roadmapDone - i else roadmapDone + i) } }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f).clickable { openStep = if (openStep == i) -1 else i }) {
+                        Txt("${i + 1}. " + when (lang) { AppLang.AR -> s.titleAr; AppLang.FR -> s.titleFr; AppLang.EN -> s.titleEn }, size = 15.sp, weight = FontWeight.Bold)
+                        Dim(t("اضغط لعرض الوثائق المطلوبة", "Touchez pour les documents", "Tap for required documents"), size = 11.sp)
+                    }
+                }
+                if (openStep == i) {
+                    Spacer(Modifier.height(8.dp))
+                    s.docs.forEach { Txt("📄 $it", Modifier.padding(vertical = 2.dp), 13.sp) }
+                }
+            }
+        }
+
+        // Eligibility calculator (spec Branch 1: distance + income + gender)
+        var distanceText by remember { mutableStateOf(d.distanceKm.takeIf { it > 0 }?.toString() ?: "") }
+        var incomeText by remember { mutableStateOf(d.parentIncomeDZD.takeIf { it > 0 }?.toString() ?: "") }
+        var repeated by remember { mutableIntStateOf(0) }
+        val distance = toD(distanceText).toInt()
+        val income = toD(incomeText).toInt()
+        val elig = EligibilityEngine.compute(distance, d.female, repeated, income)
+        GlassCard {
+            Txt(t("🧮 حاسبة الأهلية — الإيواء والنقل والمنحة", "🧮 Calculateur d'éligibilité", "🧮 Eligibility calculator"), size = 16.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    AField(distanceText, { distanceText = it; state.update { copy(distanceKm = toD(it).toInt()) } }, t("المسافة عن الجامعة (كم)", "Distance (km)", "Distance (km)"), numeric = true)
+                }
+                Box(Modifier.weight(1f)) {
+                    AField(incomeText, { incomeText = it; state.update { copy(parentIncomeDZD = toD(it).toInt()) } }, t("دخل الوالدين السنوي دج", "Revenu annuel DA", "Annual income DZD"), numeric = true)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ChipRow(listOf(t("ذكر", "Garçon", "Male"), t("أنثى", "Fille", "Female")), if (d.female) 1 else 0, { i -> state.update { copy(female = i == 1) } })
+            Spacer(Modifier.height(8.dp))
+            Dim(t("سنوات الإعادة", "Redoublements", "Repeated years"))
+            ChipRow(listOf("0", "1", "2+"), repeated, { repeated = it })
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("الإيواء الجامعي (≥ ${elig.housingThreshold} كم)", "Hébergement (≥ ${elig.housingThreshold} km)", "Housing (≥ ${elig.housingThreshold} km)"), Modifier.weight(1f), 13.sp)
+                Pill(if (elig.housing) t("مؤهل ✅", "Éligible ✅", "Eligible ✅") else t("غير مؤهل ❌", "Non éligible ❌", "Not eligible ❌"), if (elig.housing) c.good else c.bad)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("النقل الجامعي (≥ 5 كم)", "Transport (≥ 5 km)", "Transport (≥ 5 km)"), Modifier.weight(1f), 13.sp)
+                Pill(if (elig.transport) t("مؤهل ✅", "Éligible ✅", "Eligible ✅") else t("غير مؤهل ❌", "Non éligible ❌", "Not eligible ❌"), if (elig.transport) c.good else c.bad)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("المنحة الجامعية (دخل ≤ ${EligibilityEngine.INCOME_CEILING / 1000} ألف دج)", "Bourse (revenu ≤ ${EligibilityEngine.INCOME_CEILING / 1000}k DA)", "Scholarship (income ≤ ${EligibilityEngine.INCOME_CEILING / 1000}k DZD)"), Modifier.weight(1f), 13.sp)
+                Pill(if (elig.scholarship) t("مؤهل ✅", "Éligible ✅", "Eligible ✅") else t("غير مؤهل ❌", "Non éligible ❌", "Not eligible ❌"), if (elig.scholarship) c.good else c.bad)
+            }
+            if (elig.scholarship) {
+                Txt(t("💰 ${MONTHLY_SCHOLARSHIP_DA} دج / شهر • ${MONTHLY_SCHOLARSHIP_DA * 10} دج لسنة من 10 أشهر", "💰 ${MONTHLY_SCHOLARSHIP_DA} DA / mois • ${MONTHLY_SCHOLARSHIP_DA * 10} DA / 10 mois", "💰 ${MONTHLY_SCHOLARSHIP_DA} DZD / month • ${MONTHLY_SCHOLARSHIP_DA * 10} DZD over 10 months"), Modifier.padding(top = 8.dp), 15.sp, FontWeight.Bold, color = c.gold)
+            }
+            val reqDocs = buildList {
+                if (elig.housing) addAll(listOf("ملف ONOU", "شهادة إقامة", "شهادة طبية", "شهادة ميلاد رقم 12"))
+                if (elig.scholarship) addAll(listOf("شهادة التسجيل", "صورة لبطاقة التعريف", "حساب الدخل السنوي"))
+                if (elig.transport) add("بطاقة النقل الجامعي")
+            }
+            if (reqDocs.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Txt(t("الوثائق المطلوبة", "Documents requis", "Required documents"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
+                reqDocs.forEach { Txt("📄 $it", Modifier.padding(vertical = 2.dp), 12.sp) }
+            }
+        }
+
         // Backup & restore
         GlassCard {
             Txt(t("💾 النسخ الاحتياطي والاستعادة (JSON)", "💾 Sauvegarde & restauration (JSON)", "💾 Backup & restore (JSON)"), size = 16.sp, weight = FontWeight.Bold)
@@ -390,7 +482,7 @@ fun HomeScreen(state: AppState, go: (Dest) -> Unit) {
             Triple(Dest.EXPOSE, "🎞️", t("مُعرِض", "Mu'ridh", "Mu'ridh")),
             Triple(Dest.ACADEMIA, "🎓", t("الأكاديميا", "Académie", "Academia")),
             Triple(Dest.MARKET, "🛒", t("السوق 80/20", "Marché 80/20", "Market 80/20")),
-            Triple(Dest.ROADMAP, "🗺️", t("المنحة والمسار", "Bourse & parcours", "Roadmap & grant")),
+            Triple(Dest.INVENTOR, "💡", t("مختبر المخترع", "Laboratoire de l'inventeur", "Inventor Lab")),
             Triple(Dest.LOGISTICS, "📍", t("المرافق والسكن", "Services & logement", "Services & housing")),
             Triple(Dest.PITCH, "⚖️", t("القرار 1275", "Décision 1275", "Decision 1275")),
             Triple(Dest.HOME, "🌐", t("3 لغات • 4 أدوار", "3 langues • 4 rôles", "3 langs • 4 roles"))
@@ -429,7 +521,11 @@ private fun QuizRunner(session: QuizSession) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Pill(t("السؤال ", "Question ", "Question ") + (session.answeredCount + 1) + "/" + session.total, c.indigo)
                 Spacer(Modifier.width(8.dp))
-                Pill("L" + q.level, if (q.level == 1) c.good else if (q.level == 2) c.gold else c.bad)
+                Pill(when (q.level) {
+                    1 -> t("مبتدئ", "Débutant", "Beginner")
+                    2 -> t("متوسط", "Intermédiaire", "Intermediate")
+                    else -> t("متقدم", "Avancé", "Advanced")
+                }, if (q.level == 1) c.good else if (q.level == 2) c.gold else c.bad)
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.Timer, null, tint = if (remaining <= 10) c.bad else c.coral, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
@@ -452,9 +548,9 @@ private fun QuizRunner(session: QuizSession) {
             }
             Dim(
                 when (lang) {
-                    AppLang.AR -> "الصعوبة تتكيف تلقائياً مع إجاباتك (L1 ↔ L2 ↔ L3)"
-                    AppLang.FR -> "La difficulté s'adapte à vos réponses (L1 ↔ L2 ↔ L3)"
-                    AppLang.EN -> "Difficulty adapts to your answers (L1 ↔ L2 ↔ L3)"
+                    AppLang.AR -> "3 مستويات تكيفية (مبتدئ/متوسط/متقدم) — إجابتان صحيحتان متتاليتان ترفع المستوى"
+                    AppLang.FR -> "3 niveaux adaptatifs (débutant/intermédiaire/avancé) — 2 réponses correctes de suite"
+                    AppLang.EN -> "3 adaptive tiers (beginner/intermediate/advanced) — 2 consecutive correct"
                 }, Modifier.padding(top = 6.dp), 11.sp
             )
         }
@@ -787,29 +883,42 @@ private fun SlideTable(s: Slide, fontSp: Int) {
 fun ExposeViewer(slides: List<Slide>, fontSize: Int, onFont: (Int) -> Unit, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val pager = rememberPagerState(pageCount = { slides.size })
+        // Fullscreen auto-hides controls after 2.5s idle (spec Branch 6 — Mu'ridh)
+        var controlsVisible by remember { mutableStateOf(true) }
+        var idleTick by remember { mutableIntStateOf(0) }
+        LaunchedEffect(idleTick) {
+            controlsVisible = true
+            delay(2500)
+            controlsVisible = false
+        }
         Box(Modifier.fillMaxSize().background(AAA_BG)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 56.dp, bottom = 70.dp)) {
-                    SlideView(slides[page], page, slides.size, fontSize, Modifier.fillMaxWidth())
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp).align(Alignment.TopCenter),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconBtn(Icons.Rounded.Close, onClose, Color.White)
-                Spacer(Modifier.weight(1f))
-                listOf(18, 20, 24).forEach { sz ->
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (sz == fontSize) GOLD else Color(0xFF1B2230))
-                            .clickable { onFont(sz) }.padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Txt("A $sz", size = 12.sp, weight = FontWeight.Bold, color = if (sz == fontSize) Color.Black else Color.White)
+            // Tapping anything resets the idle timer
+            Box(Modifier.fillMaxSize().clickable { idleTick = idleTick + 1 }) {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 56.dp, bottom = 70.dp)) {
+                        SlideView(slides[page], page, slides.size, fontSize, Modifier.fillMaxWidth())
                     }
                 }
             }
-            Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
-                Txt("${pager.currentPage + 1} / ${slides.size}", size = 14.sp, color = GOLD, weight = FontWeight.Bold)
+            if (controlsVisible) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp).align(Alignment.TopCenter),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconBtn(Icons.Rounded.Close, onClose, Color.White)
+                    Spacer(Modifier.weight(1f))
+                    listOf(18, 20, 24).forEach { sz ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(if (sz == fontSize) GOLD else Color(0xFF1B2230))
+                                .clickable { onFont(sz) }.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Txt("A $sz", size = 12.sp, weight = FontWeight.Bold, color = if (sz == fontSize) Color.Black else Color.White)
+                        }
+                    }
+                }
+                Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                    Txt("${pager.currentPage + 1} / ${slides.size}", size = 14.sp, color = GOLD, weight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -947,6 +1056,9 @@ fun ExposeScreen(state: AppState) {
                 Spacer(Modifier.height(8.dp))
                 AField(bullets, { v -> bullets = v; setSlide(cur.copy(bullets = v.split("\n").filter { it.isNotBlank() })) },
                     t("النقاط (سطر لكل نقطة)", "Points (une ligne chacun)", "Bullets (one per line)"), singleLine = false, minLines = 3)
+                Spacer(Modifier.height(8.dp))
+                AField(cur.notes.joinToString("\n"), { v -> setSlide(cur.copy(notes = v.split("\n").filter { it.isNotBlank() })) },
+                    t("ملاحظات المتحدث (سطر لكل ملاحظة)", "Notes du conférencier", "Speaker notes (one line …)"), singleLine = false, minLines = 2)
                 if (cur.style >= 2) {
                     Spacer(Modifier.height(8.dp))
                     AField(data, { v ->
@@ -994,7 +1106,8 @@ fun AcademiaScreen(state: AppState) {
         t("حاسبة LMD", "Calcul LMD", "LMD calculator"),
         t("بنك المحاضرات", "Banque", "UDL bank"),
         t("ملخص و QCM", "Résumé & QCM", "Summary & QCM"),
-        t("حقيبة الباحث", "Chercheur", "Researcher")
+        t("حقيبة الباحث", "Chercheur", "Researcher"),
+        t("مُجدِّل الامتحانات", "Planning", "Exam scheduler")
     )
 
     ScreenColumn {
@@ -1014,7 +1127,10 @@ fun AcademiaScreen(state: AppState) {
                 var credits by remember { mutableStateOf("4") }
                 var td by remember { mutableStateOf("") }
                 var exam by remember { mutableStateOf("") }
+                var modeIdx by remember { mutableIntStateOf(0) }
                 val types = listOf("UEF", "UEM", "UED", "UET")
+                val modes = listOf("0.40", "0.50", "exam")
+                val modeLabels = listOf(t("40٪ TD / 60٪ امتحان", "40% TD / 60% Ex.", "40% TD / 60% Exam"), t("50٪ / 50٪", "50% / 50%", "50% / 50%"), t("100% امتحان", "100% Examen", "100% Exam"))
                 val msgName = t("أدخل اسم المقياس", "Saisissez le nom", "Enter module name")
                 val mods = d.modules.filter { it.sem == sem }
                 val res = LmdEngine.semester(mods)
@@ -1028,6 +1144,8 @@ fun AcademiaScreen(state: AppState) {
                     Spacer(Modifier.height(6.dp))
                     ChipRow(types, typeIdx, { typeIdx = it })
                     Spacer(Modifier.height(6.dp))
+                    ChipRow(modeLabels, modeIdx, { modeIdx = it })
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) { AField(coef, { coef = it }, t("المعامل", "Coef", "Coef"), numeric = true) }
                         Box(Modifier.weight(1f)) { AField(credits, { credits = it }, t("الأرصدة", "Crédits", "Credits"), numeric = true) }
@@ -1037,13 +1155,20 @@ fun AcademiaScreen(state: AppState) {
                         Box(Modifier.weight(1f)) { AField(td, { td = it }, "TD/TP /20", numeric = true) }
                         Box(Modifier.weight(1f)) { AField(exam, { exam = it }, t("الامتحان /20", "Examen /20", "Exam /20"), numeric = true) }
                     }
-                    Txt("0.40 × TD/TP + 0.60 × Exam", Modifier.padding(top = 6.dp), 11.sp, color = c.gold)
+                    Txt(
+                        when (modeIdx) {
+                            1 -> "0.50 × TD/TP + 0.50 × Exam"
+                            2 -> "100% × Exam"
+                            else -> "0.40 × TD/TP + 0.60 × Exam"
+                        }, Modifier.padding(top = 6.dp), 11.sp, color = c.gold
+                    )
                     AuroraButton(t("إضافة", "Ajouter", "Add"), {
                         if (name.isBlank()) toast(ctx, msgName) else {
                             val m = LmdModule(
                                 Util.uid("md"), name.trim(), sem, types[typeIdx],
                                 toD(coef).toInt().coerceAtLeast(1), toD(credits).toInt().coerceAtLeast(0),
-                                toD(td).coerceIn(0.0, 20.0), toD(exam).coerceIn(0.0, 20.0)
+                                toD(td).coerceIn(0.0, 20.0), toD(exam).coerceIn(0.0, 20.0),
+                                modes[modeIdx]
                             )
                             state.update { copy(modules = modules + m) }
                             name = ""; td = ""; exam = ""
@@ -1141,7 +1266,15 @@ fun AcademiaScreen(state: AppState) {
                 var qcm by remember { mutableStateOf<List<com.udl.rafiqstudent.domain.Qcm>>(emptyList()) }
                 var answers by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
                 var graded by remember { mutableStateOf(false) }
+                var flashcards by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
                 val msgEmpty = t("الصق نصاً أطول (عدة جمل) أولاً", "Collez un texte plus long", "Paste a longer text first")
+                fun flashcardsFrom(raw: String): List<Pair<String, String>> {
+                    val sents = com.udl.rafiqstudent.domain.TextTools.sentences(raw)
+                    return sents.take(12).mapNotNull { s ->
+                        val term = com.udl.rafiqstudent.domain.TextTools.keywordFreq(s, 1).firstOrNull()?.first
+                        if (term == null) null else Pair("? ما معنى «$term»؟", s)
+                    }
+                }
                 GlassCard {
                     AField(text, { text = it }, t("الصق نص المحاضرة", "Collez le cours", "Paste lecture text"), singleLine = false, minLines = 6)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1149,6 +1282,10 @@ fun AcademiaScreen(state: AppState) {
                             val s = TextTools.summarize(text, 5)
                             if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
                         }, Modifier.weight(1f), Icons.Rounded.Check)
+                        AuroraButton(t("ولّد خرائط تكرار", "Flashcards", "Generate flashcards"), {
+                            val f = flashcardsFrom(text)
+                            if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
+                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false)
                         AuroraButton(t("ولّد 5 QCM", "5 QCM", "5 MCQs"), {
                             val q = TextTools.generateQcm(text, 5)
                             if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
@@ -1160,6 +1297,16 @@ fun AcademiaScreen(state: AppState) {
                         Txt(t("📝 الملخص المركّز", "📝 Résumé", "📝 Focused summary"), size = 15.sp, weight = FontWeight.Bold)
                         summary.forEach { Txt("• $it", Modifier.padding(top = 6.dp), 13.sp) }
                         AuroraButton(t("نسخ", "Copier", "Copy"), { copyToClipboard(ctx, summary.joinToString("\n") { "• $it" }); toast(ctx, "✓") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.ContentCopy, filled = false)
+                    }
+                }
+                if (flashcards.isNotEmpty()) {
+                    GlassCard {
+                        Txt(t("🃏 خرائط التكرار (دوس لاستعراض الخلف)", "🃏 Flashcards (touchez pour retourner)", "🃏 Flashcards (tap to flip)"), size = 15.sp, weight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        flashcards.forEach { (front, back) ->
+                            FlashCard(front, back)
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
                 }
                 if (qcm.isNotEmpty()) {
@@ -1189,6 +1336,52 @@ fun AcademiaScreen(state: AppState) {
                         GlassCard {
                             Txt(t("النتيجة: ", "Score: ", "Score: ") + score + " / " + qcm.size, size = 20.sp, weight = FontWeight.ExtraBold, color = if (score * 2 >= qcm.size) c.good else c.bad)
                         }
+                    }
+                }
+            }
+
+
+            4 -> {
+                val targets = LmdEngine.scheduler(d.modules)
+                val hourly = LmdEngine.dailyHours(targets, 5.0)
+                val totalDaily = hourly.sumOf { it.second }
+
+                Txt(t("مُجدِّل الامتحانات بالفهرس الموزون", "Planning pondéré des examens", "Priority-weighted exam scheduler"), size = 17.sp, weight = FontWeight.ExtraBold)
+                Dim(t("ترتيب الأولوية = المعامل × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60", "Priorité = Coef × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60", "Priority = Coeff × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60"), Modifier.padding(top = 4.dp, bottom = 10.dp), 11.sp)
+
+                if (targets.isEmpty()) {
+                    GlassCard {
+                        Txt(t("🎉 كل المقاييس معروفة بمعدل ≥ 10 — لا يوجد ضغط على امتحان", "🎉 Tous les modules ≥ 10", "🎉 All modules ≥ 10 — no exam pressure"), size = 14.sp, weight = FontWeight.Bold)
+                    }
+                } else {
+                    targets.forEachIndexed { i, target ->
+                        val m = target.module
+                        val hours = hourly.firstOrNull { it.first == target }?.second ?: 0.0
+                        val share = if (hourly.isEmpty()) 0f else (target.priority / hourly.sumOf { it.first.priority }).toFloat()
+                        GlassCard(padding = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Pill("#${i + 1}", c.coral)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Txt(m.name, size = 14.sp, weight = FontWeight.Bold)
+                                    Dim("${m.type} • coef ${m.coef} • S${m.sem}", size = 11.sp)
+                                }
+                                Pill(t("Target: ", "Objectif: ", "Target: ") + Util.fmt2(target.target) + "/20", c.gold)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Txt(t("الأولوية = ${m.coef} × ${Util.fmt2(target.target)} = ${Util.fmt2(target.priority)}", "Priorité = ${m.coef} × ${Util.fmt2(target.target)} = ${Util.fmt2(target.priority)}", "Priority = ${m.coef} × ${Util.fmt2(target.target)} = ${Util.fmt2(target.priority)}"), size = 11.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Txt(t("ساعات المراجعة/اليوم", "Heures/jour", "Daily review hours"), Modifier.weight(1f), 12.sp)
+                                Txt(Util.fmt(hours) + " ℎ", size = 14.sp, weight = FontWeight.ExtraBold, color = c.coral)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            ProgressBar(share, Modifier.fillMaxWidth(), c.coral)
+                        }
+                    }
+                    GlassCard(padding = 14.dp) {
+                        Txt(t("إجمالي ساعات المراجعة/اليوم", "Total/jour", "Total daily hours"), size = 14.sp, weight = FontWeight.Bold)
+                        Txt(Util.fmt(totalDaily) + " ح " + t("موزعة حسب الأولوية", "réparties selon la priorité", "allocated by priority"), Modifier.padding(top = 4.dp), 18.sp, FontWeight.ExtraBold, color = c.good)
                     }
                 }
             }
@@ -1267,5 +1460,34 @@ fun AcademiaScreen(state: AppState) {
                 }
             }
         }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Flip flashcard (lecture converter — Branch 3)
+// ─────────────────────────────────────────────────────────────
+
+@Composable
+private fun FlashCard(front: String, back: String) {
+    val c = LocalAurora.current
+    var flipped by remember { mutableStateOf(false) }
+    val rot by androidx.compose.animation.core.animateFloatAsState(
+        if (flipped) 180f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium),
+        label = "flip"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(140.dp)
+            .graphicsLayer { rotationY = rot; cameraDistance = 1200f }
+            .clickable { flipped = !flipped }
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (flipped) c.coral.copy(alpha = 0.15f) else c.card)
+            .border(1.dp, if (flipped) c.coral else c.border, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Txt(if (rot > 90f) back else front, size = 13.sp, weight = FontWeight.Medium, align = TextAlign.Center, color = if (rot > 90f) c.text else c.text)
     }
 }

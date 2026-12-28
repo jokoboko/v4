@@ -111,8 +111,8 @@ data class AuroraColors(
 
 val DarkAurora = AuroraColors(
     dark = true,
-    bg = Color(0xFF0B1120),
-    card = Color(0xFF131C31),
+    bg = Color(0xFF0A0F1C),
+    card = Color(0xFF111827),
     border = Color.White.copy(alpha = 0.14f),
     text = Color(0xFFF1F5F9),
     textDim = Color(0xFF9AA8BF),
@@ -588,79 +588,52 @@ fun PieChart(labels: List<String>, values: List<Double>, modifier: Modifier = Mo
 }
 
 // ─────────────────────────────────────────────────────────────
-//  Floating bottom dock (7 tabs, sliding indicator)
+//  3D Liquid Glass squircle icon (spec Branch Navigation)
 // ─────────────────────────────────────────────────────────────
 
-data class DockItem(val label: String, val icon: ImageVector)
-
+/**
+ * Translucent 3D squircle with a top-gloss sheen and a neon rim glow when active.
+ * The glow color (gold / violet) signals the active branch.
+ */
 @Composable
-fun FloatingBottomDock(
-    items: List<DockItem>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
+fun SquircleIcon(
+    icon: ImageVector,
+    size: Dp = 48.dp,
+    active: Boolean = false,
+    glow: Color = Color(0xFFF59E0B),
     modifier: Modifier = Modifier
 ) {
     val c = LocalAurora.current
-    val shape = RoundedCornerShape(24.dp)
-    BoxWithConstraints(
+    val shape = RoundedCornerShape(size * 0.30f)
+    Box(
         modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .navigationBarsPadding()
-            .fillMaxWidth()
-            .height(64.dp)
-            .shadow(14.dp, shape, ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
+            .size(size)
+            .then(if (active) Modifier.shadow(14.dp, shape, ambientColor = glow.copy(alpha = 0.65f), spotColor = glow.copy(alpha = 0.55f)) else Modifier)
             .clip(shape)
-            // Liquid Glass: translucent frosted body + a top sheen + border.
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     listOf(
-                        if (c.dark) Color(0xFF16233C) else Color.White,
-                        if (c.dark) Color(0xFF10192E) else Color(0xFFF8FAFC)
+                        if (active) glow.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.11f),
+                        if (active) glow.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.04f)
                     )
                 )
             )
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (c.dark) 0.10f else 0.45f), Color.Transparent)))
-            .border(1.dp, c.border, shape)
+            .border(1.dp, if (active) glow.copy(alpha = 0.85f) else c.border, shape),
+        contentAlignment = Alignment.Center
     ) {
-        val itemW = maxWidth / items.size
-        val offsetX by animateDpAsState(
-            targetValue = itemW * selected.coerceAtLeast(0),
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-            label = "dockIndicator"
-        )
+        // glossy top sheen
         Box(
             Modifier
-                .offset(x = offsetX)
-                .alpha(if (selected < 0) 0f else 1f)
-                .width(itemW)
-                .fillMaxHeight()
-                .padding(4.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.verticalGradient(listOf(c.coral, c.indigo)))
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(size * 0.55f)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent)))
         )
-        Row(Modifier.fillMaxSize()) {
-            items.forEachIndexed { i, item ->
-                val sel = i == selected
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(item.icon, null, tint = if (sel) Color.White else c.textDim, modifier = Modifier.size(22.dp))
-                    Text(
-                        item.label,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                        color = if (sel) Color.White else c.textDim
-                    )
-                }
-            }
-        }
+        Icon(
+            icon, null,
+            modifier = Modifier.size(size * 0.48f),
+            tint = if (active) Color.White else c.textDim
+        )
     }
 }

@@ -57,12 +57,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
+import android.widget.Toast
 import com.udl.rafiqstudent.data.AppState
+import com.udl.rafiqstudent.data.BusReport
+import com.udl.rafiqstudent.data.EscrowOrder
+import com.udl.rafiqstudent.data.GearListing
+import com.udl.rafiqstudent.data.MicroGig
 import com.udl.rafiqstudent.data.Facility
 import com.udl.rafiqstudent.data.FacilityCategory
 import com.udl.rafiqstudent.data.Listing
 import com.udl.rafiqstudent.data.MarketItem
 import com.udl.rafiqstudent.data.UdlDataset
+import com.udl.rafiqstudent.ui.screens.Dest
 import com.udl.rafiqstudent.domain.Advisor
 import com.udl.rafiqstudent.domain.EligibilityEngine
 import com.udl.rafiqstudent.domain.LmdEngine
@@ -136,7 +142,8 @@ fun MarketScreen(state: AppState) {
         if (item.mine && role == AppRole.STUDENT) { toast(ctx, msgOwn); return }
         if (d.wallet < item.price) { toast(ctx, msgFunds); return }
         val authorShare = if (item.mine) item.price * 80 / 100 else 0
-        state.update { copy(wallet = wallet - item.price, purchased = purchased + item.id, earnings = earnings + authorShare) }
+        val platformShare = item.price * 20 / 100
+        state.update { copy(wallet = wallet - item.price, purchased = purchased + item.id, earnings = earnings + authorShare, platformRevenueDZD = platformRevenueDZD + platformShare) }
         toast(ctx, msgBought)
     }
 
@@ -157,6 +164,9 @@ fun MarketScreen(state: AppState) {
                 Column(horizontalAlignment = Alignment.End) {
                     Dim(t("أرباح المؤلف (80%)", "Gains auteur (80%)", "Author earnings (80%)"))
                     Txt("${d.earnings} " + t("دج", "DA", "DZD"), size = 18.sp, weight = FontWeight.Bold, color = c.good)
+                    Spacer(Modifier.height(4.dp))
+                    Dim(t("أرباح المنصة (20%)", "Gains plateforme (20%)", "Platform revenue (20%)"))
+                    Txt("${d.platformRevenueDZD} " + t("دج", "DA", "DZD"), size = 14.sp, weight = FontWeight.Bold, color = c.indigo)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,103 +239,172 @@ fun MarketScreen(state: AppState) {
         } else {
             RoleNote(t("النشر في السوق متاح للطالب والأستاذ المشرف. دورك الحالي: شراء فقط.", "Publication réservée aux étudiants/encadreurs.", "Publishing is for students and supervisors. Your role can only buy."))
         }
-    }
-}
 
-// ═════════════════════════════════════════════════════════════
-//  6) ROADMAP + scholarship calculator
-// ═════════════════════════════════════════════════════════════
 
-@Composable
-fun RoadmapScreen(state: AppState) {
-    val d = state.data
-    val c = LocalAurora.current
-    val lang = LocalLang.current
-    val steps = UdlDataset.roadmap
-    var openStep by remember { mutableIntStateOf(-1) }
-    var repeated by remember { mutableIntStateOf(0) }
-    val communes = UdlDataset.communes
-    val selCommune = communes.indexOfFirst { it.nameAr == d.commune }
-
-    ScreenColumn {
-        ScreenHeader(
-            t("مسار الطالب الجديد", "Parcours du nouvel étudiant", "New student roadmap"),
-            t("قائمة تفقدية • أهلية الإيواء والنقل والمنحة", "Check-list • éligibilité hébergement, transport, bourse", "Checklist • housing, transport & scholarship eligibility"),
-            "🗺️"
+        // ── Micro-gigs + escrow (Branch 7) ──
+        SectionTitle(t("سوق الخدمات المصغرة — escrow", "Micro-gigs — escrow", "Micro-gigs — escrow"))
+        val currentAuthor = if (role == AppRole.SUPERVISOR) d.supervisorName.ifBlank { role.ar } else d.studentName.ifBlank { role.ar }
+        var gigTitle by remember { mutableStateOf("") }
+        var gigCatIdx by remember { mutableIntStateOf(0) }
+        var gigPrice by remember { mutableStateOf("500") }
+        val gigCats = listOf(
+            t("تصميم العروض", "Design", "Slide design"),
+            t("تحويل المحاضرات", "Transcription", "Lecture transcription"),
+            t("تحليل SPSS", "SPSS", "SPSS analysis"),
+            t("برمجة", "Coding", "Programming")
         )
-        GlassCard {
-            Txt(t("التقدم: ", "Progression: ", "Progress: ") + d.roadmapDone.size + " / " + steps.size, size = 15.sp, weight = FontWeight.Bold)
-            ProgressBar(d.roadmapDone.size / steps.size.toFloat(), Modifier.padding(top = 8.dp))
+        if (role == AppRole.STUDENT || role == AppRole.SUPERVISOR) {
+            GlassCard(padding = 12.dp) {
+                Txt(t("نشر خدمة مصغرة", "Publier une micro-service", "Publish a micro-gig"), size = 15.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                AField(gigTitle, { gigTitle = it }, t("عنوان الخدمة", "Titre de la service", "Gig title"))
+                Spacer(Modifier.height(6.dp))
+                ChipRow(gigCats, gigCatIdx, { gigCatIdx = it })
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { AField(gigPrice, { gigPrice = it }, t("السعر دج", "Prix", "Price"), numeric = true) }
+                    AuroraButton(t("نشر", "Publier", "Publish"), {
+                        val p = toD2(gigPrice).toInt()
+                        if (gigTitle.isBlank() || p <= 0) Toast.makeText(ctx, t("أكمل العنوان والسعر", "Complétez les champs", "Fill title and price"), Toast.LENGTH_SHORT).show() else {
+                            state.update { copy(microGigs = microGigs + MicroGig(Util.uid("gig"), gigTitle.trim(), gigCats[gigCatIdx], p, currentAuthor)) }
+                            gigTitle = ""
+                            Toast.makeText(ctx, t("تم النشر ✅", "Publié ✅", "Published ✅"), Toast.LENGTH_SHORT).show()
+                        }
+                    }, Modifier.weight(1f), filled = true)
+                }
+            }
         }
-        steps.forEachIndexed { i, s ->
-            val done = i in d.roadmapDone
-            GlassCard(padding = 14.dp) {
+        if (d.microGigs.isEmpty()) {
+            Dim(t("لا توجد خدمات بعد — انشر خدمتك أو استعرض خدمات الزملاء من المكتبة.", "Aucun service.", "No services yet — publish your gig."), size = 12.sp)
+        }
+        d.microGigs.forEach { gig ->
+            val mine = gig.author == currentAuthor
+            GlassCard(padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
-                        tint = if (done) c.good else c.textDim,
-                        modifier = Modifier.size(28.dp).clickable { state.update { copy(roadmapDone = if (done) roadmapDone - i else roadmapDone + i) } }
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f).clickable { openStep = if (openStep == i) -1 else i }) {
-                        Txt("${i + 1}. " + when (lang) { AppLang.AR -> s.titleAr; AppLang.FR -> s.titleFr; AppLang.EN -> s.titleEn }, size = 15.sp, weight = FontWeight.Bold)
-                        Dim(t("اضغط لعرض الوثائق المطلوبة", "Touchez pour les documents", "Tap for required documents"), size = 11.sp)
+                    Column(Modifier.weight(1f)) {
+                        Txt(gig.title, size = 14.sp, weight = FontWeight.Bold)
+                        Dim("${gig.author} • ${gig.category}", size = 11.sp)
+                    }
+                    Pill("${gig.price} " + t("دج", "DA", "DZD"), c.gold)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!mine) {
+                        AuroraButton(t("حجز + دفع (escrow)", "Réserver (escrow)", "Book + pay (escrow)"), {
+                            if (d.wallet < gig.price) {
+                                Toast.makeText(ctx, t("الرصيد غير كافٍ", "Solde insuffisant", "Insufficient balance"), Toast.LENGTH_SHORT).show()
+                            } else {
+                                state.update { copy(
+                                    wallet = wallet - gig.price,
+                                    escrowOrders = escrowOrders + EscrowOrder(Util.uid("ord"), gig.title, gig.category, gig.price, currentAuthor, gig.author, "held", Util.today())
+                                ) }
+                                Toast.makeText(ctx, t("🔒 تم الحجز عبر الأمين", "🔒 Réservé en escrow", "🔒 Booked via escrow"), Toast.LENGTH_SHORT).show()
+                            }
+                        }, Modifier.weight(1f))
+                    }
+                    if (mine) {
+                        AuroraButton(t("حذف", "Supprimer", "Delete"), {
+                            state.update { copy(microGigs = microGigs.filter { it.id != gig.id }) }
+                        }, Modifier.weight(1f), Icons.Rounded.Delete, filled = false)
                     }
                 }
-                if (openStep == i) {
+            }
+        }
+
+        // Escrow orders
+        if (d.escrowOrders.isNotEmpty()) {
+            SectionTitle(t("طلبات الأمين (escrow)", "Commandes en escrow", "Escrow orders"))
+            d.escrowOrders.forEach { o ->
+                val authorIsMe = o.author == currentAuthor
+                GlassCard(padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Txt(o.title, size = 14.sp, weight = FontWeight.Bold)
+                            Dim("${o.buyer} ← ${o.author} • ${o.price} ${t("دج", "DA", "DZD")}", size = 11.sp)
+                        }
+                        Pill(if (o.status == "held") t("🔒 محتجز", "🔒 Escrow", "🔒 held") else t("✅ مُطلَق", "✅ Libéré", "✅ released"), if (o.status == "held") c.gold else c.good)
+                    }
                     Spacer(Modifier.height(8.dp))
-                    s.docs.forEach { Txt("📄 $it", Modifier.padding(vertical = 2.dp), 13.sp) }
+                    if (o.status == "held" && authorIsMe) {
+                        AuroraButton(t("تأكيد الاستلام → إطلاق", "Confirmer → libérer", "Confirm receipt → release"), {
+                            state.update { copy(
+                                escrowOrders = escrowOrders.map { if (it.id == o.id) it.copy(status = "released") else it },
+                                earnings = earnings + o.price * 80 / 100,
+                                platformRevenueDZD = platformRevenueDZD + o.price * 20 / 100
+                            ) }
+                            Toast.makeText(ctx, t("✅ تم إطلاق الدفع", "✅ Versement libéré", "✅ Payment released"), Toast.LENGTH_SHORT).show()
+                        }, Modifier.fillMaxWidth())
+                    } else if (o.status == "released") {
+                        Dim(t("المؤلف +${o.price * 80 / 100} • المنصة +${o.price * 20 / 100}", "Auteur +${o.price * 80 / 100} • Plateforme +${o.price * 20 / 100}", "Author +${o.price * 80 / 100} • Platform +${o.price * 20 / 100}"), size = 12.sp)
+                    } else {
+                        Dim(t("ينتظر المؤلف تأكيد استلام الخدمة.", "En attente de confirmation.", "Awaiting the author's confirmation."), size = 12.sp)
+                    }
                 }
             }
         }
 
-        GlassCard {
-            Txt(t("🧮 حاسبة الأهلية (15 بلدية)", "🧮 Calculateur d'éligibilité (15 communes)", "🧮 Eligibility calculator (15 municipalities)"), size = 16.sp, weight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            ChipRow(
-                communes.map { (if (lang == AppLang.AR) it.nameAr else it.nameFr) + " • " + it.km },
-                selCommune, { i -> state.update { copy(commune = communes[i].nameAr) } }
-            )
-            Spacer(Modifier.height(8.dp))
-            ChipRow(listOf(t("ذكر", "Garçon", "Male"), t("أنثى", "Fille", "Female")), if (d.female) 1 else 0, { i -> state.update { copy(female = i == 1) } })
-            Spacer(Modifier.height(8.dp))
-            Dim(t("سنوات الإعادة", "Redoublements", "Repeated years"))
-            ChipRow(listOf("0", "1", "2+"), repeated, { repeated = it })
-        }
-
-        val cm = communes.getOrNull(selCommune)
-        if (cm == null) {
-            Dim(t("اختر بلديتك لعرض النتيجة.", "Choisissez votre commune.", "Pick your municipality to see results."))
-        } else {
-            val e = EligibilityEngine.compute(cm, d.female, repeated)
-            GlassCard {
-                Txt((if (lang == AppLang.AR) cm.nameAr else cm.nameFr) + " — " + cm.km + " km", size = 16.sp, weight = FontWeight.Bold)
+        // ── Gear exchange (free / symbolic ads) ──
+        SectionTitle(t("بورصة الأدوات والمراجع", "Bourse des outils", "Gear & references exchange"))
+        val gearKinds = listOf(
+            t("مئزر مختبر", "Tablier", "Lab apron"),
+            t("آلة حاسبة", "Calculatrice", "Scientific calculator"),
+            t("أدوات رسم", "Outils de dessin", "Drafting tools"),
+            t("كتب", "Livres", "Printed books")
+        )
+        if (role == AppRole.STUDENT || role == AppRole.SUPERVISOR) {
+            var gearKind by remember { mutableIntStateOf(0) }
+            var gearItem by remember { mutableStateOf("") }
+            var gearNote by remember { mutableStateOf("") }
+            GlassCard(padding = 12.dp) {
+                Txt(t("إعلان رمزي مجاني", "Annonce symbolique", "Free symbolic ad"), size = 14.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                AField(gearItem, { gearItem = it }, t("العنصر", "Article", "Item"))
+                Spacer(Modifier.height(6.dp))
+                ChipRow(gearKinds, gearKind, { gearKind = it })
+                Spacer(Modifier.height(6.dp))
+                AField(gearNote, { gearNote = it }, t("ملاحظة (حالة/مكان)", "Note", "Note (condition/place)"))
                 Spacer(Modifier.height(8.dp))
-                EligRow(
-                    t("الإيواء الجامعي (≥ ${e.housingThreshold} كم)", "Hébergement (≥ ${e.housingThreshold} km)", "Housing (≥ ${e.housingThreshold} km)"),
-                    e.housing
-                )
-                EligRow(t("النقل الجامعي (≥ 5 كم)", "Transport (≥ 5 km)", "University transport (≥ 5 km)"), e.transport)
-                EligRow(t("المنحة الجامعية", "Bourse universitaire", "University scholarship"), e.scholarship)
-                if (e.scholarship) {
-                    Txt(
-                        t("💰 $MONTHLY_SCHOLARSHIP_DA دج / شهر • ${MONTHLY_SCHOLARSHIP_DA * 10} دج لسنة من 10 أشهر",
-                            "💰 $MONTHLY_SCHOLARSHIP_DA DA / mois • ${MONTHLY_SCHOLARSHIP_DA * 10} DA / 10 mois",
-                            "💰 $MONTHLY_SCHOLARSHIP_DA DZD / month • ${MONTHLY_SCHOLARSHIP_DA * 10} DZD over 10 months"),
-                        Modifier.padding(top = 8.dp), 15.sp, FontWeight.Bold, color = c.gold
-                    )
+                AuroraButton(t("نشر الإعلان", "Publier", "Publish ad"), {
+                    if (gearItem.isBlank()) Toast.makeText(ctx, t("أدخل العنصر", "Décrivez", "Enter the item"), Toast.LENGTH_SHORT).show() else {
+                        state.update { copy(gearListings = gearListings + GearListing(Util.uid("gear"), gearItem.trim(), gearKinds[gearKind], d.faculty.ifBlank { "سكن الجامعة" }, gearNote.trim(), false)) }
+                        gearItem = ""; gearNote = ""
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.Upload)
+            }
+        }
+        listOf(
+            GearListing("g_1", "مئزر مختبر كيميائي", "مختبر", "قاعة الجامعة", "متاح للسحب", false),
+            GearListing("g_2", "آلة حاسبة علمية", "أدوات", "الساحة الوسطى", "محتاجة للحسابات", false),
+            GearListing("g_3", "دليل الرسم الهندسي", "أدوات", "المركز الهندسي", "كامل", false),
+            GearListing("g_4", "كتب نظرية المالية", "مذكرات", "مكتبة الجامعة", "مجاناً للزملاء", false)
+        ).forEach { g ->
+            GlassCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(g.item, size = 14.sp, weight = FontWeight.Bold)
+                        Dim("${g.kind} • ${g.place}${if (g.note.isBlank()) "" else " • " + g.note}", size = 11.sp)
+                    }
+                    Pill(t("عيّنة", "Exemple", "Sample"), c.indigo)
+                }
+                Dim(t("يُعرض كدليل — انشر منشورك الخاص للإعلان الفعلي", "Affichage indicatif", "Illustrative sample — publish your own ad"), Modifier.padding(top = 6.dp), 11.sp)
+            }
+        }
+        d.gearListings.forEach { g ->
+            GlassCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(g.item, size = 14.sp, weight = FontWeight.Bold)
+                        Dim("${g.kind} • ${g.place}${if (g.note.isBlank()) "" else " • " + g.note}", size = 11.sp)
+                    }
+                    Pill(if (g.taken) t("مأخوذة", "Prendre", "Taken") else t("متاح", "Disponible", "Available"), if (g.taken) c.good else c.gold)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (!g.taken) {
+                    AuroraButton(t("أخذ", "Prendre", "Take"), {
+                        state.update { copy(gearListings = gearListings.map { if (it.id == g.id) it.copy(taken = true) else it }) }
+                    }, Modifier.fillMaxWidth())
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun EligRow(label: String, ok: Boolean) {
-    val c = LocalAurora.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(label, Modifier.weight(1f), 13.sp)
-        Pill(if (ok) t("مؤهل ✅", "Éligible ✅", "Eligible ✅") else t("غير مؤهل ❌", "Non éligible ❌", "Not eligible ❌"), if (ok) c.good else c.bad)
     }
 }
 
@@ -359,7 +438,9 @@ fun LogisticsScreen(state: AppState) {
         t("المرافق (28)", "Services (28)", "Facilities (28)"),
         t("كراء الشقق", "Colocation SBA", "Apartments"),
         t("كراء السيارات", "Location voitures", "Car rental"),
-        t("التنقل التشاركي", "Covoiturage SBA", "Carpooling")
+        t("التنقل التشاركي", "Covoiturage SBA", "Carpooling"),
+        t("🚌 تتبع الباصات", "Bus tracking", "🚌 Bus tracking"),
+        t("✉️ المراسلات", "Lettres admin", "✉️ Admin letters")
     )
     ScreenColumn {
         ScreenHeader(
@@ -411,9 +492,151 @@ fun LogisticsScreen(state: AppState) {
             }
             1 -> ListingsTab(state, "apt")
             2 -> ListingsTab(state, "car")
-            else -> ListingsTab(state, "ride")
+            3 -> ListingsTab(state, "ride")
+            4 -> BusTrackerTab(state)
+            else -> AdminLettersTab(state)
         }
     }
+}
+
+// ── Community bus tracker (spec Branch 8) ──
+private val BUS_STOPS = listOf(
+    "سيدي لحسن" to "Sidi Lasen",
+    "طلابة" to "Tlabhat",
+    "تسالة" to "Tsalt",
+    "الجامعة المركزية" to "Centre Universitaire"
+)
+
+@Composable
+private fun BusTrackerTab(state: AppState) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    Txt(t("تتبع رحلات الجامعة — 4 مسارات", "Suivi des navettes", "Campus bus tracker"), size = 18.sp, weight = FontWeight.Bold)
+    Dim(t("المسار • متاح / ازدحام شديد / تأخر — بث حي (تحديث تلقائي)", "Itinéraire • dispo / foule / retard", "Route • available / packed / delayed"), Modifier.padding(top = 4.dp, bottom = 8.dp), 12.sp)
+
+    fun bus(id: String): Pair<String, String> {
+        val r = d.busReports[id]
+        return if (r != null) r.status to r.at else "متوفرة" to t("الآن", "Maintenant", "Now")
+    }
+
+    BUS_STOPS.forEachIndexed { i, (ar, fr) ->
+        val id = (i + 1).toString()
+        val (status, at) = bus(id)
+        val statusColor = when (status) {
+            "متوفرة" -> c.good
+            "ازدحام شديد" -> c.bad
+            "تأخر" -> c.gold
+            else -> c.good
+        }
+        GlassCard(padding = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(ar + " — " + fr, size = 16.sp, weight = FontWeight.SemiBold)
+                    Dim("🚌 Ligne « $ar »", size = 11.sp)
+                }
+                Pill(status, statusColor)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AuroraButton(t("متوفرة", "Dispo", "Available"), {
+                    state.update { copy(busReports = busReports + (id to BusReport("متوفرة", Util.nowStamp()))) }
+                }, Modifier.weight(1f), filled = false)
+                AuroraButton(t("ازدحام شديد", "Foule", "Packed"), {
+                    state.update { copy(busReports = busReports + (id to BusReport("ازدحام شديد", Util.nowStamp()))) }
+                }, Modifier.weight(1f), filled = false)
+                AuroraButton(t("تأخر", "Retard", "Delayed"), {
+                    state.update { copy(busReports = busReports + (id to BusReport("تأخر", Util.nowStamp()))) }
+                }, Modifier.weight(1f), filled = false)
+            }
+            Dim("🕐 $at", Modifier.padding(top = 6.dp), 11.sp)
+        }
+    }
+    Dim(t("الإبلاغ جماعي ثقة-فقط — الرسائل محلية فقط", "Rapport collectif local", "Collective reports — local only"), size = 11.sp)
+}
+
+// ── Admin letters (spec Branch 8: طلب اعتماد / عطلة / تحويل) ──
+@Composable
+private fun AdminLettersTab(state: AppState) {
+    val d = state.data
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    val lang = LocalLang.current
+    Txt(t("مراسلات إدارية — AR / FR", "Lettres administratives", "Admin letters"), size = 18.sp, weight = FontWeight.Bold)
+    Dim(t("نماذج رسمية لطباعة A4: دعوى طعن • عطلة • تحويل • بريد للأستاذ", "Modèles A4 : recours, congés, mutation", "Official A4 letters: appeal, leave, transfer"), Modifier.padding(top = 4.dp, bottom = 8.dp), 12.sp)
+
+    var letterKind by remember { mutableIntStateOf(0) }
+    var letterBody by remember { mutableStateOf("") }
+    var letterTo by remember { mutableStateOf("") }
+    val kinds = listOf(
+        t("طلب طعن", "Demande de recours", "Grade appeal"),
+        t("طلب عطلة أكاديمية", "Demande de congé", "Academic leave"),
+        t("طلب تحويل", "Demande de changement", "University transfer"),
+        t("بريد للأستاذ المشرف", "Lettre au directeur pédagogique", "Email to the supervisor")
+    )
+    GlassCard(padding = 12.dp) {
+        ChipRow(kinds, letterKind, { letterKind = it })
+        Spacer(Modifier.height(8.dp))
+        AField(letterTo, { letterTo = it }, t("إلى: (الأستاذ/الإدارة)", "À : (superviseur / direction)", "To (supervisor / administration)"))
+        Spacer(Modifier.height(6.dp))
+        AField(letterBody, { letterBody = it }, t("الموضوع / نص الرسالة", "Objet / corps", "Subject / body"), singleLine = false, minLines = 6)
+        Spacer(Modifier.height(8.dp))
+        val letterBodyAR = when (letterKind) {
+            0 -> "المكتب الجامعي الرئيسي\n\nإلى حضرة لجنة الطعون\n\nالمُقدم الغزير السيد ${d.studentName.ifBlank { "—" }}\nالموضوع: رفع دعوى طعن على نتائجه\n${letterBody}"
+            1 -> "المكتب الجامعي الرئيسي\n\nإلى حضرة مدير الجامعة\n\nالمُقدم اللبيب السيد ${d.studentName.ifBlank { "—" }}\nالموضوع: تقديم طلب عطلة أكاديمية\n${letterBody}"
+            2 -> "المكتب الجامعي الرئيسي\n\nإلى حضرة رئيس الجامعة\n\nالمُقدم الموفق السيد ${d.studentName.ifBlank { "—" }}\nالموضوع: طلب تحويل ${letterTo.ifBlank { "التحويل" }}\n${letterBody}"
+            else -> "إلى الأستاذ المشرف ${letterTo.ifBlank { "—" }}\n${letterBody}"
+        }
+        val letterBodyFR = when (letterKind) {
+            0 -> "Bureau universitaire\n\nÀ la commission des recours\n\nLe soussigné ${d.studentName.ifBlank { "—" }}\nObjet : Recours sur résultats\n${letterBody}"
+            1 -> "Bureau universitaire\n\nÀ Monsieur le Recteur\n\nLe soussigné ${d.studentName.ifBlank { "—" }}\nObjet : Demande de congé académique\n${letterBody}"
+            2 -> "Bureau universitaire\n\nÀ Monsieur le Recteur\n\nLe soussigné ${d.studentName.ifBlank { "—" }}\nObjet : Demande de transfert ${letterTo.ifBlank { "" }}\n${letterBody}"
+            else -> "À l'encadrement pédagogie ${letterTo.ifBlank { "—" }}\n${letterBody}"
+        }
+        AuroraButton(t("🖨️ طباعة A4 (AR/FR)", "🖨️ Imprimer A4", "🖨️ Print A4 (AR/FR)"), {
+            if (letterBody.isBlank()) toast(ctx, t("اكتب نص الرسالة", "Écrivez le texte", "Write the letter")) else {
+                val body = if (lang == AppLang.FR) letterBodyFR else letterBodyAR
+                printHtml(ctx, buildAdminLetterHtml(body, kinds[letterKind], d.studentName, lang))
+            }
+        }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
+    }
+}
+
+private fun buildAdminLetterHtml(body: String, kind: String, studentName: String, lang: AppLang): String {
+    val isFr = lang == AppLang.FR
+    val accent = "#818CF8"
+    val bodyHtml = body.replace("\n", "<br/>")
+    val dir = if (isFr) "ltr" else "rtl"
+    val langCode = if (isFr) "fr" else "ar"
+    return """
+        <!DOCTYPE html><html dir="$dir" lang="$langCode"><head><meta charset="utf-8"/><style>
+        @page { size: A4; margin: 22mm; }
+        body { font-family: 'Noto Serif Arabic', serif; color: #111; line-height: 1.9; }
+        .letter { max-width: 760px; margin: 0 auto; padding: 20px; }
+        .head { display: flex; justify-content: space-between; border-bottom: 3px solid $accent; padding-bottom: 16px; margin-bottom: 24px; }
+        .head .org { font-size: 22px; font-weight: 700; color: $accent; }
+        .head .org small { display:block; font-size: 11px; font-weight: 400; color: #666; }
+        .stamp { text-align: left; }
+        .stamp small { color: #888; }
+        .meta { color: #444; font-size: 11px; margin-bottom: 6px; }
+        .title { font-size: 20px; font-weight: 700; color: #1F2937; margin: 14px 0 6px; border-bottom: 1px solid #E5E7EB; padding-bottom: 8px; }
+        .body { font-size: 15px; white-space: pre-wrap; }
+        .sig { margin-top: 60px; text-align: center; font-size: 14px; }
+        .sig .line { width: 180px; border-bottom: 1px solid #555; margin: 24px auto 6px; }
+        .biz { text-align:center; color:#999; font-size:11px; margin-top:40px; border-top:1px solid #eee; padding-top:10px; }
+        </style></head><body><div class="letter">
+        <div class="head">
+          <div class="org">رفيق الطالب<small>GPA • واعٍ </small></div>
+          <div class="stamp"><small>${if (isFr) "Faculté des Sciences" else "كلية العلوم والتقنيات"}</small><br/>${Util.today()}</div>
+        </div>
+        <div class="meta">${if (isFr) "Date :" else "التاريخ :"} ${Util.today()}</div>
+        <div class="meta">${if (isFr) "Objet :" else "الموضوع :"} $kind</div>
+        <div class="title">${if (isFr) "Lettre officielle" else "مراسلة رسمية"}</div>
+        <div class="body">$bodyHtml</div>
+        <div class="sig"><div class="line"></div><div>$studentName</div></div>
+        <div class="biz">${if (isFr) "Document généré par l'application compagnon du V4" else "وثيقة مولّدة بواسطة رفيق الطالب V4"}</div>
+        </div></body></html>
+    """.trimIndent()
 }
 
 @Composable
@@ -523,6 +746,122 @@ private fun ListingsTab(state: AppState, kind: String) {
 //  8) PITCH 1275 + AI ADVISOR
 // ═════════════════════════════════════════════════════════════
 
+// ── Context-aware AI advisor (spec Branch: Floating AI robot) ──
+private fun branchContext(dest: Dest, d: AppData, lang: AppLang): Triple<String, List<String>, String> {
+    fun l(ar: String, fr: String, en: String) = when (lang) { AppLang.AR -> ar; AppLang.FR -> fr; AppLang.EN -> en }
+    return when (dest) {
+        Dest.HOME -> Triple(
+            l("مرحباً! أنا مرشدك الجامعي الذكي 🤖", "Bonjour ! Conseiller 🤖", "Hello! Advisor 🤖"),
+            listOf(l("ما معدلي؟", "Ma moyenne ?", "My average?"), l("شروط المنحة", "Conditions bourse", "Scholarship terms"), l("الإيواء؟", "Hébergement ?", "Housing ?"), l("الترامواي", "Tramway", "Tram")),
+            l("أقرأ بياناتك المحفوظة لإعداد القرار 1275 والمنحة والسكن دون إنترنت.", "Je lis vos données pour les décisions hors-ligne.", "I read your saved data for offline decisions.")
+        )
+        Dest.INVENTOR -> Triple(
+            l("أنا كاشف الاختراعات 🤖", "Conseiller inventeur 🤖", "Inventor coach 🤖"),
+            listOf(l("اقترح مني مشكل؟", "Propose-moi un problème ?", "Suggest a problem?"), l("مسلسل first-principles", "Première principes", "First-principles"), l("هل هذا الاختراع جديد؟", "Est-ce nouveau ?", "Is it new?")),
+            l("أقرأ مشاريعك مخترع/تمنّيها وأعطيك توجيه المبادئ الأولى.", "Je lis vos projets inventeurs et vous guide (première principes).", "I read your invention projects and guide you with first-principles.")
+        )
+        Dest.ACADEMIA -> Triple(
+            l("أنا سمسار GPA 🤖", "Conseiller GPA 🤖", "GPA coach 🤖"),
+            listOf(l("خطة تعافي GPA", "Plan de secours GPA", "GPA recovery plan"), l("من أقل مقياس؟", "Quel module ?", "Weakest module?"), l("ساعات المراجعة اليومية", "Heures de révision", "Daily review hours")),
+            l("أقرأ مقاييسك وأرصدتك لأعد خطة التعافي.", "Je lis vos modules pour calculer le plan de secours.", "I read your modules to build your recovery plan.")
+        )
+        Dest.INTERNSHIP -> Triple(
+            l("أنا معالج التربصات 🤖", "Conseiller stage 🤖", "Internship coach 🤖"),
+            listOf(l("رسالة تحفيز", "Lettre de motivation", "Motivation letter"), l("كيف أحضّر لاختبار الكفاءة؟", "Préparer le test", "Prep competence test"), l("شهادتي", "Mon certificat", "My certificate")),
+            l("أقرأ ملفك التربْصي وأرشدك لكتابة رسالة تحفيز وتهيئة الكفاءة.", "Je lis votre dossier de stage.", "I read your internship file.")
+        )
+        Dest.PITCH -> Triple(
+            l("أنا مساعد التخرج 🤖", "Conseiller mémoire 🤖", "Thesis coach 🤖"),
+            listOf(l("هل بحثي جاهز؟", "Mon mémoire est-il prêt ?", "Is my thesis ready?"), l("درجة التكامل بين الفريق", "Complémentarité", "Team complementarity"), l("خطوات رفع دعوى", "Références", "Citation steps")),
+            l("أقرأ خطابات المذكرة ومراجعها للتحقق.", "Je lis votre mémoire.", "I read your thesis.")
+        )
+        Dest.EXPOSE -> Triple(
+            l("أنا مساعد العروض 🤖", "Conseiller exposé 🤖", "Presentation coach 🤖"),
+            listOf(l("اقتراح عنوان قوي", "Suggestion de titre", "Headline suggestion"), l("لخص آخر شرائح", "Résumé des slides", "Condense last slides"), l("كيف أزيد توفيق العرض؟", "Comment réussir ?", "How to excel?")),
+            l("اقتراح عناوين تنمي الذكاء العاطفي وتلخيص شحنة النقاط.", "Suggestions de titres.", "Headline suggestions and slide condensation.")
+        )
+        Dest.MARKET -> Triple(
+            l("أنا نجم الرصيد 🤖", "Conseiller wallet 🤖", "Wallet coach 🤖"),
+            listOf(l("كيف أقسم الربح 80/20؟", "Répartition 80/20", "80/20 split"), l("إصدار عقد escrow", "Escrow", "Escrow contract"), l("بورصة الأدوات", "Bourse des outils", "Gear exchange")),
+            l("أعيّن أرباحك ونصيبك في سوق الملخصات.", "Je gère vos revenus.", "I handle your earnings.")
+        )
+        Dest.LOGISTICS -> Triple(
+            l("أنا مساعد اللوجستيات 🤖", "Conseiller logistique 🤖", "Logistics coach 🤖"),
+            listOf(l("نشر رسالة إدارية", "Lettre admin", "Admin letter"), l("تتبع الباصات", "Bus tracking", "Bus tracker"), l("أين المكتبة؟", "Où est la bibliothèque ?", "Where is the library?")),
+            l("أُنَظّم رسائل إدارية وتتبع باصات وقرب المرافق.", "Je gère les lettres.", "I handle admin letters and bus tracking.")
+        )
+    }
+}
+
+private fun branchReply(dest: Dest, question: String, d: AppData, lang: AppLang): String? {
+    fun l(ar: String, fr: String, en: String) = when (lang) { AppLang.AR -> ar; AppLang.FR -> fr; AppLang.EN -> en }
+    val q = question.lowercase()
+    return when (dest) {
+        Dest.ACADEMIA -> {
+            if (q.contains("تعافي") || q.contains("recovery") || q.contains("خطة") || q.contains("plan") || q.contains("مداورة")) {
+                val targets = LmdEngine.scheduler(d.modules)
+                if (targets.isEmpty()) l("معدلك 100% ✅ — لا حاجة لخطة تعافي", "Moyenne 100% ✅ — pas de plan", "Your modules are all ≥ 10 ✅ — no recovery plan needed")
+                else {
+                    val total = targets.sumOf { it.priority }
+                    val weakest = targets.first()
+                    l(
+                        "خطة التعافي: ابدأ بالمقياس «${weakest.module.name}» (المعامل ${weakest.module.coef} • Exam_Target ${Util.fmt2(weakest.target)})، ثم «${targets.drop(1).firstOrNull()?.module?.name ?: "—"}». الوقت المخصص: نسبة ${Util.fmt(weakest.priority / total * 100)}% يوميًا.",
+                        "Plan : «${weakest.module.name}» (cible ${Util.fmt2(weakest.target)}), puis «${targets.drop(1).firstOrNull()?.module?.name ?: "—"}».",
+                        "Plan: start with «${weakest.module.name}» (coeff ${weakest.module.coef}, target ${Util.fmt2(weakest.target)}), then «${targets.drop(1).firstOrNull()?.module?.name ?: "—"}». Daily share: ${Util.fmt(weakest.priority / total * 100)}%."
+                    )
+                }
+            } else if (q.contains("مقياس") || q.contains("weakest") || q.contains("أضعف")) {
+                val targets = LmdEngine.scheduler(d.modules)
+                if (targets.isEmpty()) l("لا مقاييس دون 10/20 حالياً", "Aucun module sous 10/20", "No modules below 10/20")
+                else l("أضعف مقياس: «${targets.first().module.name}» (${Util.fmt2(LmdEngine.moduleAverage(targets.first().module))}/20) — دفعة TD/TP=${Util.fmt2(targets.first().module.td)}، Target المتطلب ${Util.fmt2(targets.first().target)}/20", "Module le plus faible : «${targets.first().module.name}» (${Util.fmt2(LmdEngine.moduleAverage(targets.first().module))}/20)", "Weakest module: «${targets.first().module.name}» (${Util.fmt2(LmdEngine.moduleAverage(targets.first().module))}/20)")
+            } else null
+        }
+        Dest.INVENTOR -> {
+            if (q.contains("first") || q.contains("مبادئ") || q.contains("first principles") || q.contains("مبدأ")) {
+                val last = d.inventorProjects.lastOrNull()
+                l(
+                    "المبادئ الأولى: ما الظاهرة؟ ما الفحص المستخدم؟ ما الملاحظة الجديدة؟${last?.let { " — أحدث مشاريعك: «${it.title}» (نطاق: ${it.domain}). اسأل نفسك: ما الفجوة؟ من يطلبها؟ ما التطبيق؟" }}",
+                    "Principes premiers: Quelle est la manifestation? Quelle est la vérification? Quel est l'observation?${last?.let { " Dernier projet: «${it.title}» (${it.domain})." }}",
+                    "First principles: What is the phenomenon? What is the check? What is the observation?${last?.let { " Latest project: «${it.title}» (${it.domain})." }}"
+                )
+            } else if (q.contains("جديد") || q.contains("prior art") || q.contains("nouveau") || q.contains("nouveau")) {
+                l("أي اختراع يجب أن يقابل كل من: الفئات القانونية، أولوية مكتوبة، صياغة المواصفة، وتحليل القضاء. راجع تبويب INAPI لإصدار الوثيقة.", "Un appareil doit avoir: classement légal, priorité, spécification, prior art.", "A patentable invention needs: legal class, priority, spec, prior art. See INAPI tab.")
+            } else null
+        }
+        Dest.INTERNSHIP -> {
+            if (q.contains("رسالة") || q.contains("تحفيز") || q.contains("تحفيز") || q.contains("تحفيز") || q.contains("motivation") || q.contains("letter")) {
+                l(
+                    "هيكل رسالة التحفيز: (1) ما الذي تريد تعلمه؟ (2) كيف تجمع الرغبة بالمصلحة؟ (3) ماذا ستجلبه للمؤسسة؟${d.cert?.let { " — شهادتك الحالية: ${it.code} • ${it.score.toInt()}%" } ?: ""}",
+                    "Structure: (1) ce que vous voulez apprendre (2) pourquoi l'entreprise (3) ce que vous apporterez.${d.cert?.let { " — Certificat actuel: ${it.code} (${it.score.toInt()}%)." } ?: ""}",
+                    "Structure: (1) what you want to learn (2) why the company (3) what you bring.${d.cert?.let { " — Current certificate: ${it.code} (${it.score.toInt()}%)." } ?: ""}"
+                )
+            } else if (q.contains("كفاءة") || q.contains("test") || q.contains("competence") || q.contains("ضامج")) {
+                l(
+                    "لكل مستوى: بتأكد من أسئلة (مبتدئ 12 سؤال) — 2 إجابة صحيحة متتالية ترفعك لمتوسط، خطأ مهما كان يرفع مستوى التدريب. لا تصل إلى متقدم إلا بعد تثبيت الصحيح.",
+                    "Par niveau: 12 questions, 2 réponses correctes de suite pour passer.",
+                    "Per level: 12 questions, 2 consecutive correct to advance."
+                )
+            } else null
+        }
+        Dest.EXPOSE -> {
+            if (q.contains("عنوان") || q.contains("title") || q.contains("عنوان") || q.contains("headline") || q.contains("headline")) {
+                l(
+                    "افتح مُعرِض → استخدم زر «عنوان رئيسي قوي» لتوليد أفكار قريبة من المعاني داخل شريحة عنوانك. ثم استخدم «لخص الشرائح» لتقليل النقاط.",
+                    "Ouvrez l'exposé pour générer un titre.",
+                    "Open مُعرِض → use «headline» to generate ideas."
+                )
+            } else if (q.contains("لخص") || q.contains("condense") || q.contains("condensed") || q.contains("reduce")) {
+                l(
+                    "استخدم زر «لخص» في مُعرِض لتقليل كل شريحة إلى 3 نقاط + ملاحظات المتحدث، مع الحفاظ على بنية النقاط بين الظل.",
+                    "Utilisez le bouton «condensé».",
+                    "Use the condense button in مُعرِض."
+                )
+            } else null
+        }
+        else -> null
+    }
+}
+
 @Composable
 fun Pitch1275Screen(state: AppState) {
     val d = state.data
@@ -595,6 +934,121 @@ fun Pitch1275Screen(state: AppState) {
             Dim(t("معدل LMD الحالي: ", "Moyenne LMD: ", "Current LMD average: ") + Util.fmt2(LmdEngine.annualAverage(d.modules)) + "/20", Modifier.padding(top = 6.dp))
         }
 
+
+        // ── Branch 5: Thesis 1275 (Team Matcher + Defense Jury + Citation validator) ──
+        SectionTitle(t("🧬 ملخص المذكرة", "🧬 Résumé du mémoire", "🧬 Thesis summary"))
+        GlassCard {
+            Txt(t("العنوان", "Titre", "Title"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
+            AField(d.thesisTitle, { v -> state.update { copy(thesisTitle = v) } }, t("عنوان المذكرة", "Titre", "Thesis title"))
+            Spacer(Modifier.height(6.dp))
+            Txt(t("المشكلة", "Problème", "Problem"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
+            AField(d.thesisProblem, { v -> state.update { copy(thesisProblem = v) } }, t("وصف المشكلة", "Description", "Problem description"), singleLine = false, minLines = 2)
+            Spacer(Modifier.height(6.dp))
+            Txt(t("الفرضيات (سطر لكل فرضية)", "Hypothèses (un par ligne)", "Hypotheses (one per line)"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
+            var hypothesisText by remember(d.thesisHypotheses) { mutableStateOf(d.thesisHypotheses.joinToString("\n")) }
+            AField(hypothesisText, { v -> hypothesisText = v; state.update { copy(thesisHypotheses = v.split("\n").map { it.trim() }.filter { it.isNotBlank() }) } }, t("فرضية 1 …", "Hypothèse 1 …", "Hypothesis 1 …"), singleLine = false, minLines = 3)
+            Spacer(Modifier.height(6.dp))
+            Txt(t("المراجع (سطر لكل مرجع)", "Références (un par ligne)", "References (one per line)"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
+            var refsText by remember(d.thesisRefs) { mutableStateOf(d.thesisRefs.joinToString("\n")) }
+            AField(refsText, { v -> refsText = v; state.update { copy(thesisRefs = v.split("\n").map { it.trim() }.filter { it.isNotBlank() }) } }, t("مرجع 1 …", "Référence 1 …", "Reference 1 …"), singleLine = false, minLines = 2)
+        }
+
+        // Team Matcher
+        SectionTitle(t("🧩 مطابقة الفريق — التخصصات التكاملية", "🧩 Association de l'équip", "🧩 Team Matcher — complementary majors"))
+        val thesisMajors = listOf(t("رياضيات", "Mathématiques", "Mathematics"), t("فيزياء", "Physique", "Physics"), t("هندسة", "Ingénierie", "Engineering"), t("حاسوب", "Informatique", "Computer Science"), t("إدارة أعمال", "Gestion", "Business"), t("قانون", "Droit", "Law"), t("محاسبة", "Comptabilité", "Accounting"), t("علوم إنسانية", "Sciences humaines", "Humanities"))
+        val majorIdx = remember(d.studentName) { mutableIntStateOf(0) }
+        val partnerIdx = remember { mutableIntStateOf(2) }
+        GlassCard {
+            Txt(t("تخصصي:", "Mon champ:", "My major:"), size = 12.sp, weight = FontWeight.Bold)
+            ChipRow(thesisMajors, majorIdx.value, { majorIdx.value = it })
+            Spacer(Modifier.height(6.dp))
+            Txt(t("شريك محتمل:", "Partenaire:", "Partner:"), size = 12.sp, weight = FontWeight.Bold)
+            ChipRow(thesisMajors, partnerIdx.value, { partnerIdx.value = it })
+            Spacer(Modifier.height(8.dp))
+            val (score, verdictChip) = teamScore(majorIdx.value, partnerIdx.value)
+            Txt(t("درجة التكامل: $score٪", "Score de complémentarité: $score٪", "Complementarity score: $score٪"), size = 18.sp, weight = FontWeight.ExtraBold, color = if (score >= 75) c.good else if (score >= 50) c.gold else c.coral)
+            Spacer(Modifier.height(4.dp))
+            if (score >= 75) {
+                Pill(t("✅ تكامل قوي — فريق متكافئ", "✅ Forte complémentarité", "✅ Strong complementarity — balanced team"), c.good)
+            } else if (score >= 50) {
+                Pill(t("⚠️ تكامل متوسط — نقاط عمياء محتملة", "⚠️ Complémentarité moyenne", "⚠️ Moderate complementarity — possible gaps"), c.gold)
+            } else {
+                Pill(t("❌ تكامل ضعيف — قد تحتاج إلى رافد", "❌ Faible complémentarité", "❌ Weak complementarity — may need a third member"), c.coral)
+            }
+            Dim(t(verdictChip, "", ""), Modifier.padding(top = 4.dp), 12.sp)
+        }
+
+        // Defense Jury Simulator
+        SectionTitle(t("🧑‍⚖️ محاكي دفاع المذكرة", "🧑‍⚖️ Simulateur de soutenance", "🧑‍⚖️ Thesis Defense Simulator"))
+        val juryQuestions = listOf(
+            t("ما الهدف من مشكل البحث؟", "Quel est l'objectif du problème ?", "What is the goal of the research problem?"),
+            t("كيف تتحقق من صحة الفرضيات؟", "Comment vérifiez-vous les hypothèses ?", "How do you verify the hypotheses?"),
+            t("ما النتائج المتوقعة؟", "Quelles sont les retombées attendues ?", "What are the expected results?")
+        )
+        var juryAnswers by remember(d.thesisProblem, d.thesisHypotheses) { mutableStateOf(listOf("", "", "")) }
+        var juryScores by remember(d.thesisProblem, d.thesisHypotheses) { mutableStateOf(listOf(0.0, 0.0, 0.0)) }
+        val readiness = (juryScores.sum() / 60.0 * 100)
+        juryQuestions.forEachIndexed { i, q ->
+            GlassCard(padding = 12.dp) {
+                Txt(q, size = 14.sp, weight = FontWeight.Bold, color = c.indigo)
+                Spacer(Modifier.height(6.dp))
+                AField(juryAnswers[i], { v -> juryAnswers = juryAnswers.mapIndexed { j, a -> if (j == i) v else a }.toList() }, t("اجب لجنة الدفاع...", "Réponse du jury...", "Answer the jury..."), singleLine = false, minLines = 2)
+                Spacer(Modifier.height(6.dp))
+                AuroraButton(t("احكم", "Évaluer", "Judge"), {
+                    val m = readinessOf(juryAnswers[i], d.thesisProblem + " " + d.thesisHypotheses.joinToString(" "))
+                    juryScores = juryScores.mapIndexed { j, s -> if (j == i) m else s }.toList()
+                }, Modifier.fillMaxWidth(), filled = false)
+                if (juryScores[i] > 0) {
+                    Pill("${Util.fmt(juryScores[i])}/20", if (juryScores[i] >= 14) c.good else if (juryScores[i] >= 10) c.gold else c.coral)
+                }
+            }
+        }
+        GlassCard(padding = 12.dp) {
+            Txt(t("جاهزية الدفاع ٪", "Prêt pour la soutenance", "Defense readiness"), size = 14.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            ProgressBar(readiness / 100f, color = if (readiness >= 70) c.good else if (readiness >= 40) c.gold else c.coral)
+            Txt(Util.fmt(readiness) + "٪", Modifier.padding(top = 4.dp), 22.sp, FontWeight.ExtraBold, color = if (readiness >= 70) c.good else if (readiness >= 40) c.gold else c.coral)
+            Dim(t("يتطلب الدفاع ٪70 فأكثر قبل حضور اللجنة", "≥ 70٪ avant la soutenance", "≥ 70% required before jury review"), size = 11.sp)
+        }
+
+        // Methodology + citation validator
+        SectionTitle(t("✅ مدقق المنهج والمراجع", "✅ Validation du méthodologie", "✅ Methodology & citations validator"))
+        val validators = mutableListOf<Pair<String, Boolean>>()
+        validators.add(t("عنوان المذكرة", "Titre", "Thesis title") to d.thesisTitle.isNotBlank())
+        validators.add(t("وصف المشكلة ≥ 30 حرفاً", "Problème ≥ 30 car.", "Problem ≥ 30 chars") to d.thesisProblem.trim().length >= 30)
+        validators.add(t("فرضية واحدة على الأقل", "Au moins une hypothèse", "At least one hypothesis") to d.thesisHypotheses.isNotEmpty())
+        validators.add(t("كل فرضية مرتبطة بالمشكلة", "Hypothèses liées au problème", "Hypotheses linked to the problem") to d.thesisHypotheses.all { h -> thesisLinked(h, d.thesisProblem) })
+        validators.add(t("مرجعان على الأقل", "Au moins 2 références", "At least 2 references") to d.thesisRefs.size >= 2)
+        GlassCard(padding = 12.dp) {
+            validators.forEach { (label, ok) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (ok) c.good else c.coral, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Txt(label, Modifier.weight(1f), 13.sp)
+                    Pill(if (ok) "✓" else "✗", if (ok) c.good else c.coral)
+                }
+            }
+            val passed = validators.count { it.second }
+            Dim("$passed / ${validators.size}", Modifier.padding(top = 6.dp))
+        }
+        if (d.thesisRefs.isNotEmpty()) {
+            GlassCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Txt(t("أمثلة الاستشهاد", "Exemples de citations", "Citation examples"), Modifier.weight(1f), 14.sp, FontWeight.Bold)
+                    Icon(Icons.Rounded.Print, null, tint = c.indigo, modifier = Modifier.size(20.dp).clickable {
+                        val htmlS = "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"/><style>@page{size:A4;margin:20mm}body{font-family:'Noto Serif Arabic',serif;line-height:1.8}h1{text-align:center}</style></head><body><h1>${Util.esc(d.thesisTitle.ifBlank { "المذكرة" }}</h1><h2>APA</h2>${d.thesisRefs.joinToString("<br/>") { "<p>• ${Util.esc(it)}</p>" }}<h2>IEEE</h2>${d.thesisRefs.mapIndexed { i, r -> "<p>[${i + 1}] ${Util.esc(r)}</p>" }.joinToString("")}</body></html>"
+                        printHtml(ctx, htmlS, "Thesis_References")
+                    })
+                }
+                Spacer(Modifier.height(8.dp))
+                Txt(t("APA", "APA", "APA"), size = 11.sp, color = c.indigo, weight = FontWeight.Bold)
+                d.thesisRefs.forEach { r -> Txt("• $r", Modifier.padding(start = 10.dp, bottom = 2.dp), 12.sp) }
+                Spacer(Modifier.height(8.dp))
+                Txt(t("IEEE", "IEEE", "IEEE"), size = 11.sp, color = c.indigo, weight = FontWeight.Bold)
+                d.thesisRefs.forEachIndexed { i, r -> Txt("[${i + 1}] $r", Modifier.padding(start = 10.dp, bottom = 2.dp), 12.sp) }
+            }
+        }
+
         AuroraButton(t("طباعة / حفظ الملف PDF", "Imprimer / PDF", "Print / save PDF"), {
             val rows = UdlDataset.bmcBlocks.joinToString("") { (k, def) ->
                 "<tr><td style=\"width:30%;font-weight:bold;background:#eee\">" + Util.esc(k) + "</td><td>" + Util.esc(bmcText(k, def)) + "</td></tr>"
@@ -611,25 +1065,20 @@ fun Pitch1275Screen(state: AppState) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiAdvisorSheet(state: AppState, onDismiss: () -> Unit) {
+fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
     val c = LocalAurora.current
     val lang = LocalLang.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val messages = remember { mutableStateListOf<Pair<Boolean, String>>() }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val greeting = t(
-        "مرحباً! أنا مرشدك الجامعي الذكي 🤖 أقرأ بياناتك المحفوظة وأجيبك دون إنترنت عن: المعدل، المنحة، الإيواء، الترامواي، التربصات، والقرار 1275.",
-        "Bonjour ! Je suis votre conseiller universitaire 🤖 Je lis vos données locales et réponds hors-ligne.",
-        "Hello! I'm your smart university advisor 🤖 I read your saved data and answer offline."
-    )
-    val suggestions = listOf(
-        t("ما معدلي؟", "Ma moyenne ?", "My average?"),
-        t("ما شروط المنحة؟", "Conditions de la bourse ?", "Scholarship terms?"),
-        t("هل أستحق الإيواء؟", "Hébergement ?", "Housing eligibility?"),
-        t("مسار الترامواي", "Ligne du tramway", "Tram line"),
-        t("ما هو القرار 1275؟", "C'est quoi l'arrêté 1275 ?", "What is decision 1275?"),
-        t("أين المكتبة المركزية؟", "Où est la bibliothèque ?", "Where is the library?")
+
+    val (greeting, suggestions, branchPrompt) = branchContext(dest, state.data, lang)
+
+    val greetingText = t(
+        "$greeting\n$branchPrompt",
+        "$greeting\n$branchPrompt",
+        "$greeting\n$branchPrompt"
     )
 
     LaunchedEffect(messages.size) {
@@ -639,7 +1088,7 @@ fun AiAdvisorSheet(state: AppState, onDismiss: () -> Unit) {
     fun send(text: String) {
         if (text.isBlank()) return
         messages.add(Pair(true, text.trim()))
-        messages.add(Pair(false, Advisor.reply(text, state.data)))
+        messages.add(Pair(false, branchReply(dest, text, state.data, lang) ?: Advisor.reply(text, state.data)))
         input = ""
     }
 
@@ -660,7 +1109,7 @@ fun AiAdvisorSheet(state: AppState, onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Bubble(false, greeting)
+                    Bubble(false, greetingText)
                 }
                 itemsIndexed(messages) { _, m -> Bubble(m.first, m.second) }
             }
@@ -688,4 +1137,50 @@ private fun Bubble(fromUser: Boolean, text: String) {
             Txt(text, size = 13.sp, color = if (fromUser) androidx.compose.ui.graphics.Color.White else c.text)
         }
     }
+}
+
+// ── Thesis helpers (Branch 5 — Thesis 1275) ──
+private val COMPLEMENT_IDX: Set<Pair<Int, Int>> = setOf(
+    0 to 1, 1 to 0,
+    2 to 3, 3 to 2,
+    4 to 6, 6 to 4,
+    5 to 4, 4 to 5
+)
+
+private fun teamScore(ownIdx: Int, partnerIdx: Int): Pair<Int, String> {
+    val same = ownIdx == partnerIdx
+    val complementary = COMPLEMENT_IDX.contains(ownIdx to partnerIdx)
+    val adjacent = kotlin.math.abs(ownIdx - partnerIdx) <= 2
+    val score = when {
+        same -> 35
+        complementary -> 92
+        adjacent -> 64
+        else -> 42
+    }
+    val verdict = when {
+        same -> "نفس التخصص — قد يتقاطع العمل؛ فكر في رافد"
+        complementary -> "تخصصات تكاملية قوية"
+        adjacent -> "تكامل متوسط — نقاط تماس جيدة"
+        else -> "تخصصات متباعدة — فكر في مؤازر ثالث"
+    }
+    return score to verdict
+}
+
+private fun readinessOf(answer: String, context: String): Double {
+    if (answer.isBlank()) return 0.0
+    val words = answer.lowercase().split(Regex("\\s+")).filter { it.length > 2 }
+    val ctxWords = context.lowercase().split(Regex("\\s+")).filter { it.length > 2 }
+    val hits = words.count { w -> ctxWords.any { c -> c == w || c.contains(w) || w.contains(c) } }
+    val ratio = if (words.isEmpty()) 0.0 else hits.toDouble() / words.size
+    val base = answer.trim().length / 40.0
+    return (base * 40 + ratio * 60).coerceIn(0.0, 20.0).let { if (it == 0.0) 1.0 else it }
+}
+
+private fun thesisLinked(hypothesis: String, problem: String): Boolean {
+    if (problem.isBlank()) return false
+    val hy = hypothesis.lowercase().split(Regex("\\s+")).filter { it.length > 2 }
+    if (hy.isEmpty()) return false
+    val prob = problem.lowercase()
+    val hits = hy.count { w -> prob.contains(w) }
+    return hits >= 1 || problem.length >= 30
 }

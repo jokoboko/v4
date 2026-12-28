@@ -71,7 +71,9 @@ data class LmdModule(
     val coef: Int,
     val credits: Int,
     val td: Double,
-    val exam: Double
+    val exam: Double,
+    /** Weight mode: "0.40" (default TD 40%/Ex 60%) | "0.50" (50/50) | "exam" (100% exam). */
+    val mode: String = "0.40"
 )
 
 data class Slide(
@@ -79,7 +81,9 @@ data class Slide(
     val title: String,
     val bullets: List<String>,
     val labels: List<String>,
-    val values: List<Double>
+    val values: List<Double>,
+    val notes: List<String> = emptyList(),
+    val layoutType: String = "focus"
 )
 
 data class MarketItem(
@@ -130,6 +134,38 @@ data class Certificate(
     val date: String
 )
 
+data class EscrowOrder(
+    val id: String,
+    val title: String,
+    val category: String,
+    val price: Int,
+    val buyer: String,
+    val author: String,
+    val status: String = "held",  // held -> released
+    val createdAt: String = ""
+)
+
+data class GearListing(
+    val id: String,
+    val item: String,
+    val kind: String,
+    val place: String,
+    val note: String,
+    val taken: Boolean = false
+)
+
+data class BusReport(val status: String, val at: String)
+
+data class InventorProject(val id: String, val title: String, val domain: String, val createdAt: String)
+
+data class MicroGig(
+    val id: String,
+    val title: String,
+    val category: String,
+    val price: Int,
+    val author: String
+)
+
 data class RoadStep(
     val titleAr: String,
     val titleFr: String,
@@ -174,16 +210,28 @@ data class AppData(
     val bmc: Map<String, String> = emptyMap(),
     val growth: List<Double> = listOf(120.0, 340.0, 780.0, 1500.0),
     val supervisorName: String = "",
-    val companyName: String = ""
+    val companyName: String = "",
+    // ── Unified architecture sections (master schema rafiq_sba_state_v2) ──
+    val distanceKm: Int = 0,
+    val parentIncomeDZD: Int = 0,
+    val platformRevenueDZD: Int = 0,
+    val competenceLevel: String = "beginner",
+    val inventorProjects: List<InventorProject> = emptyList(),
+    val thesisTitle: String = "",
+    val thesisProblem: String = "",
+    val thesisHypotheses: List<String> = emptyList(),
+    val thesisRefs: List<String> = emptyList(),
+    val teamMatches: List<String> = emptyList(),
+    val escrowOrders: List<EscrowOrder> = emptyList(),
+    val gearListings: List<GearListing> = emptyList(),
+    val busReports: Map<String, BusReport> = emptyMap(),
+    val microGigs: List<MicroGig> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("dark", dark); put("lang", lang); put("role", role)
         put("studentName", studentName); put("matricule", matricule)
         put("faculty", faculty); put("specialty", specialty); put("level", level)
-        put("modules", modules.jObjs {
-            JSONObject().put("id", it.id).put("name", it.name).put("sem", it.sem).put("type", it.type)
-                .put("coef", it.coef).put("credits", it.credits).put("td", it.td).put("exam", it.exam)
-        })
+
         cert?.let { c ->
             put("cert", JSONObject().put("code", c.code).put("track", c.track).put("score", c.score)
                 .put("tech", c.tech).put("sjt", c.sjt).put("digital", c.digital)
@@ -214,16 +262,48 @@ data class AppData(
         put("tutoringJoined", tutoringJoined.toList().jArr())
         put("consultations", consultations.jArr())
         put("presentationTitle", presentationTitle)
-        put("slides", slides.jObjs {
-            JSONObject().put("style", it.style).put("title", it.title).put("bullets", it.bullets.jArr())
-                .put("labels", it.labels.jArr())
-                .put("values", JSONArray().also { a -> it.values.forEach { v -> a.put(v) } })
-        })
+
         put("fontSize", fontSize)
         put("bmc", JSONObject().also { o -> bmc.forEach { (k, v) -> o.put(k, v) } })
         put("growth", JSONArray().also { a -> growth.forEach { a.put(it) } })
         put("supervisorName", supervisorName)
         put("companyName", companyName)
+        put("distanceKm", distanceKm)
+        put("parentIncomeDZD", parentIncomeDZD)
+        put("platformRevenueDZD", platformRevenueDZD)
+        put("competenceLevel", competenceLevel)
+        put("inventorProjects", inventorProjects.jObjs {
+            JSONObject().put("id", it.id).put("title", it.title).put("domain", it.domain).put("createdAt", it.createdAt)
+        })
+        put("thesisTitle", thesisTitle)
+        put("thesisProblem", thesisProblem)
+        put("thesisHypotheses", thesisHypotheses.jArr())
+        put("thesisRefs", thesisRefs.jArr())
+        put("teamMatches", teamMatches.jArr())
+        put("escrowOrders", escrowOrders.jObjs {
+            JSONObject().put("id", it.id).put("title", it.title).put("category", it.category)
+                .put("price", it.price).put("buyer", it.buyer).put("author", it.author)
+                .put("status", it.status).put("createdAt", it.createdAt)
+        })
+        put("gearListings", gearListings.jObjs {
+            JSONObject().put("id", it.id).put("item", it.item).put("kind", it.kind)
+                .put("place", it.place).put("note", it.note).put("taken", it.taken)
+        })
+        put("busReports", JSONObject().also { o -> busReports.forEach { (k, v) -> o.put(k, JSONObject().put("status", v.status).put("at", v.at)) } })
+        put("microGigs", microGigs.jObjs {
+            JSONObject().put("id", it.id).put("title", it.title).put("category", it.category)
+                .put("price", it.price).put("author", it.author)
+        })
+        put("modules", modules.jObjs {
+            JSONObject().put("id", it.id).put("name", it.name).put("sem", it.sem).put("type", it.type)
+                .put("coef", it.coef).put("credits", it.credits).put("td", it.td).put("exam", it.exam).put("mode", it.mode)
+        })
+        put("slides", slides.jObjs {
+            JSONObject().put("style", it.style).put("title", it.title).put("bullets", it.bullets.jArr())
+                .put("labels", it.labels.jArr())
+                .put("values", JSONArray().also { a -> it.values.forEach { v -> a.put(v) } })
+                .put("notes", it.notes.jArr()).put("layoutType", it.layoutType)
+        })
     }
 
     companion object {
@@ -251,7 +331,8 @@ data class AppData(
                 modules = o.optJSONArray("modules")?.objs {
                     LmdModule(
                         it.optString("id"), it.optString("name"), it.optInt("sem", 1), it.optString("type", "UEF"),
-                        it.optInt("coef", 1), it.optInt("credits", 1), it.optDouble("td", 0.0), it.optDouble("exam", 0.0)
+                        it.optInt("coef", 1), it.optInt("credits", 1), it.optDouble("td", 0.0), it.optDouble("exam", 0.0),
+                        it.optString("mode", "0.40")
                     )
                 } ?: emptyList(),
                 cert = certObj?.let {
@@ -298,14 +379,50 @@ data class AppData(
                         it.optInt("style", 0), it.optString("title"),
                         it.optJSONArray("bullets")?.strings() ?: emptyList(),
                         it.optJSONArray("labels")?.strings() ?: emptyList(),
-                        it.optJSONArray("values")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i) } } ?: emptyList()
+                        it.optJSONArray("values")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i) } } ?: emptyList(),
+                        it.optJSONArray("notes")?.strings() ?: emptyList(),
+                        it.optString("layoutType", "focus")
                     )
                 }?.ifEmpty { null } ?: d.slides,
                 fontSize = o.optInt("fontSize", 20),
                 bmc = bmcMap,
                 growth = o.optJSONArray("growth")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }?.ifEmpty { null } ?: d.growth,
                 supervisorName = o.optString("supervisorName", ""),
-                companyName = o.optString("companyName", "")
+                companyName = o.optString("companyName", ""),
+                distanceKm = o.optInt("distanceKm", 0),
+                parentIncomeDZD = o.optInt("parentIncomeDZD", 0),
+                platformRevenueDZD = o.optInt("platformRevenueDZD", 0),
+                competenceLevel = o.optString("competenceLevel", "beginner"),
+                inventorProjects = o.optJSONArray("inventorProjects")?.objs {
+                    InventorProject(it.optString("id"), it.optString("title"), it.optString("domain"), it.optString("createdAt"))
+                } ?: emptyList(),
+                thesisTitle = o.optString("thesisTitle", ""),
+                thesisProblem = o.optString("thesisProblem", ""),
+                thesisHypotheses = o.optJSONArray("thesisHypotheses")?.strings() ?: emptyList(),
+                thesisRefs = o.optJSONArray("thesisRefs")?.strings() ?: emptyList(),
+                teamMatches = o.optJSONArray("teamMatches")?.strings() ?: emptyList(),
+                escrowOrders = o.optJSONArray("escrowOrders")?.objs {
+                    EscrowOrder(
+                        it.optString("id"), it.optString("title"), it.optString("category"), it.optInt("price", 0),
+                        it.optString("buyer"), it.optString("author"), it.optString("status", "held"), it.optString("createdAt")
+                    )
+                } ?: emptyList(),
+                gearListings = o.optJSONArray("gearListings")?.objs {
+                    GearListing(it.optString("id"), it.optString("item"), it.optString("kind"), it.optString("place"), it.optString("note"), it.optBoolean("taken", false))
+                } ?: emptyList(),
+                microGigs = o.optJSONArray("microGigs")?.objs {
+                    MicroGig(it.optString("id"), it.optString("title"), it.optString("category"), it.optInt("price", 0), it.optString("author"))
+                } ?: emptyList(),
+                busReports = o.optJSONObject("busReports")?.let { o ->
+                    val keysIt = o.keys()
+                    val map = HashMap<String, BusReport>()
+                    while (keysIt.hasNext()) {
+                        val k = keysIt.next()
+                        val v = o.optJSONObject(k)
+                        if (v != null) map[k] = BusReport(v.optString("status"), v.optString("at"))
+                    }
+                    map
+                } ?: emptyMap()
             )
         }
     }

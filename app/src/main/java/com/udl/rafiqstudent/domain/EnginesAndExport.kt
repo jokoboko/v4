@@ -97,9 +97,45 @@ data class SemesterResult(
 )
 
 object LmdEngine {
-    fun moduleAverage(td: Double, exam: Double): Double = 0.40 * td + 0.60 * exam
+    /** TD/TP weight + Exam weight per mode. mode: "0.40" | "0.50" | "exam" */
+    fun weightsFor(mode: String): Pair<Double, Double> = when (mode) {
+        "0.50" -> 0.50 to 0.50
+        "exam" -> 0.0 to 1.0
+        else -> 0.40 to 0.60
+    }
 
-    fun moduleAverage(m: LmdModule): Double = moduleAverage(m.td, m.exam)
+    fun moduleAverage(td: Double, exam: Double, mode: String = "0.40"): Double {
+        val (wtd, wex) = weightsFor(mode)
+        return wtd * td + wex * exam
+    }
+
+    fun moduleAverage(m: LmdModule): Double = moduleAverage(m.td, m.exam, m.mode)
+
+    /** Minimum exam score needed to reach a passing note (>= 10). */
+    fun examTarget(m: LmdModule): Double {
+        val (wtd, wex) = weightsFor(m.mode)
+        if (wex <= 0.0) return 10.0
+        return ((10.0 - wtd * m.td) / wex).coerceIn(0.0, 20.0)
+    }
+
+    /**
+     * Coefficient-weighted exam scheduler (مُجدوِّل الامتحانات الذكي).
+     * Returns failing modules (note < 10) ranked by Priority = Coeff × Exam_Target.
+     */
+    data class ExamTarget(val module: LmdModule, val target: Double, val priority: Double)
+
+    fun scheduler(mods: List<LmdModule>): List<ExamTarget> =
+        mods.filter { moduleAverage(it) < 10.0 }.map { m ->
+            val t = examTarget(m)
+            ExamTarget(m, t, m.coef * t)
+        }.sortedByDescending { it.priority }
+
+    /** Daily revision hours per module, proportional to Priority. */
+    fun dailyHours(targets: List<ExamTarget>, hoursPerDay: Double = 5.0): List<Pair<ExamTarget, Double>> {
+        val total = targets.sumOf { it.priority }
+        if (total <= 0.0) return emptyList()
+        return targets.map { it to (hoursPerDay * it.priority / total) }
+    }
 
     fun semester(mods: List<LmdModule>): SemesterResult {
         if (mods.isEmpty()) return SemesterResult(0.0, 0, 0, false, false)
@@ -223,11 +259,16 @@ object QuestionBank {
     fun forTrack(track: Int): List<Question> = all.filter { it.track == track }
 }
 
+/**
+ * Adaptive 3-tier competence test (Branch 4):
+ * مبتدئ (1) → متوسط (2) → متقدم (3). Two consecutive correct answers raise
+ * the tier; a wrong answer drops it one level (never below 1).
+ */
 class QuizSession(val track: Int, val secondsPerQuestion: Int = 45) {
     private val pool = QuestionBank.forTrack(track)
     private val history = ArrayList<Pair<Question, Boolean>>()
 
-    var level by mutableIntStateOf(2)
+    var level by mutableIntStateOf(1)
         private set
     var current by mutableStateOf<Question?>(null)
         private set
@@ -235,6 +276,7 @@ class QuizSession(val track: Int, val secondsPerQuestion: Int = 45) {
         private set
     var answeredCount by mutableIntStateOf(0)
         private set
+    private var consecutiveCorrect = 0
 
     init {
         advance()
@@ -263,7 +305,16 @@ class QuizSession(val track: Int, val secondsPerQuestion: Int = 45) {
         val ok = choice == q.answer
         history.add(Pair(q, ok))
         answeredCount = history.size
-        level = if (ok) min(3, level + 1) else max(1, level - 1)
+        if (ok) {
+            consecutiveCorrect++
+            if (consecutiveCorrect >= 2) {
+                level = min(3, level + 1)
+                consecutiveCorrect = 0
+            }
+        } else {
+            consecutiveCorrect = 0
+            level = max(1, level - 1)
+        }
         advance()
     }
 
@@ -322,14 +373,20 @@ data class Eligibility(
 )
 
 object EligibilityEngine {
-    fun compute(commune: Commune, female: Boolean, repeatedYears: Int): Eligibility {
+    /** Scholarship income ceiling (illustrative, per spec: income ceiling check). */
+    const val INCOME_CEILING = 1_500_000
+
+    fun compute(commune: Commune, female: Boolean, repeatedYears: Int): Eligibility =
+        compute(commune.km, female, repeatedYears, 0)
+
+    fun compute(distanceKm: Int, female: Boolean, repeatedYears: Int, income: Int): Eligibility {
         val threshold = if (female) 30 else 50
         return Eligibility(
-            km = commune.km,
+            km = distanceKm,
             housingThreshold = threshold,
-            housing = commune.km >= threshold,
-            transport = commune.km >= 5,
-            scholarship = repeatedYears <= 1
+            housing = distanceKm >= threshold,
+            transport = distanceKm >= 5,
+            scholarship = repeatedYears <= 1 && income <= INCOME_CEILING
         )
     }
 }
@@ -668,6 +725,8 @@ p { text-align:justify; margin:8px 0; }
 .foot { margin-top:22px; border-top:1px dashed #555; padding-top:10px; display:table; width:100%; }
 .foot .l { display:table-cell; vertical-align:middle; font-size:9.5pt; direction:ltr; text-align:left; word-break:break-all; }
 .foot .r { display:table-cell; width:125px; vertical-align:middle; text-align:center; }
+.page2 { page-break-before: always; }
+.foot .uni { font-size:14pt; font-weight:bold; }
 </style></head><body>
 <div class="head">
 <div>الجمهورية الجزائرية الديمقراطية الشعبية</div>
@@ -697,6 +756,31 @@ p { text-align:justify; margin:8px 0; }
 <p>يتشرف الطالب(ة) المذكور(ة) أعلاه بأن يطلب من سيادتكم الموافقة على استقباله(ا) لإجراء تربص ميداني في إطار تكوينه الجامعي وفق نظام LMD، وتقبلوا فائق الاحترام والتقدير.</p>
 <div class="sign"><div>توقيع الطالب<br><br>..................</div><div>الأستاذ المشرف: ${x(r.supervisor)}<br>الإمضاء والختم<br>..................</div></div>
 <div class="foot"><div class="l">SHA-256 FINGERPRINT<br>${fingerprint}<br>Verify: ${Util.esc(r.certCode)}</div><div class="r">${qr}</div></div>
+<div class="page2">
+<div class="foot">
+<div style="text-align:center"><div class="uni">ملحق تقني</div><div>Annexe technique</div></div>
+</div>
+<p style="text-align:center;font-size:9pt;color:#555;margin:0">صفحة 2 — طلب التربص وفق الضوابط تقنية المعترف بها (LMD)</p>
+<table>
+<tr><td class="k">اسم الطالب</td><td>${x(r.studentName)}</td></tr>
+<tr><td class="k">رقم التسجيل</td><td>${x(r.matricule)}</td></tr>
+<tr><td class="k">التخصص</td><td>${x(r.specialty)}</td></tr>
+<tr><td class="k">المستوى</td><td>${x(r.level)}</td></tr>
+<tr><td class="k">المؤسسة</td><td>${x(r.company)}</td></tr>
+<tr><td class="k">موضوع التربص</td><td>${x(r.offerTitle)}</td></tr>
+<tr><td class="k">المدة</td><td>${x(r.duration)}</td></tr>
+</table>
+<p><b>شهادة الكفاءة</b></p>
+<table>
+<tr><td class="k">رمز الشهادة</td><td style="direction:ltr">${x(r.certCode)}</td></tr>
+<tr><td class="k">النتيجة الموزونة</td><td>${Util.fmt2(r.certScore)} / 100</td></tr>
+</table>
+<p><b>الأستاذ المشرف</b></p>
+<p>${x(r.supervisor)}</p>
+<p>ختم المؤسسة والمصادقة:</p>
+<div class="sign"><div>الأستاذ المشرف<br><br>..................</div><div>ختم المؤسسة<br><br>..................</div></div>
+<p style="font-size:9pt;color:#555;border-top:1px dashed #555;padding-top:8px">ملحق تقني — يُعاد تحديده مع الطلب. هذه الصفحة مرتبطة بصفحة الطلب الأولى عبر بصمة SHA-256 ${fingerprint.take(16)}…</p>
+</div>
 </body></html>"""
 }
 
@@ -1077,4 +1161,64 @@ fun exportTextFile(context: Context, baseName: String, text: String) {
     val file = File(exportsDir(context), safe + ".txt")
     file.writeText(text, Charsets.UTF_8)
     shareFile(context, file, "text/plain", baseName)
+}
+
+// ═════════════════════════════════════════════════════════════
+//  INAPI invention legal document (Branch 2 — inventor)
+// ═════════════════════════════════════════════════════════════
+
+fun buildInventionDocHtml(
+    title: String,
+    field: String,
+    problem: String,
+    innovation: String,
+    description: String,
+    claims: List<String>
+): String {
+    val date = Util.today()
+    val tx = Util.sha256Hex(title + "|" + problem + "|" + date).take(32).uppercase()
+    val fingerprint = "INAPI-UDL-" + tx.take(24)
+    val x = { s: String -> Util.esc(s.ifBlank { "............" }) }
+    val claimsHtml = claims.mapIndexed { i, cl -> "<li><b>${i + 1}.</b> ${x(cl)}</li>" }.joinToString("")
+    return """<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<style>
+@page { size: A4 portrait; margin: 18mm; }
+body { font-family: 'Noto Naskh Arabic','Noto Sans Arabic',sans-serif; color:#111; font-size:12pt; line-height:1.95; margin:0; }
+.head { text-align:center; border-bottom:3px double #111; padding-bottom:10px; margin-bottom:14px; }
+.head div { font-size:11pt; }
+.head .uni { font-size:13pt; font-weight:bold; }
+h1 { text-align:center; font-size:18pt; border:2px solid #111; padding:10px 8px; margin:10px 0 14px; }
+h2 { font-size:13pt; border-bottom:1px solid #666; padding-bottom:2px; background:#eee; padding:6px 10px; margin:18px 0 8px; }
+table { width:100%; border-collapse:collapse; margin:8px 0; }
+td { border:1px solid #444; padding:6px 9px; font-size:11.5pt; }
+td.k { background:#eee; width:32%; font-weight:bold; }
+ul { padding-inline-start: 22px; margin: 6px 0 10px; }
+ul li { margin: 8px 0; }
+.foot { margin-top:22px; border-top:1px dashed #555; padding-top:12px; font-size:9pt; direction:ltr; text-align:left; }
+</style></head><body>
+<div class="head">
+<div>الجمهورية الجزائرية الديمقراطية الشعبية</div>
+<div>وزارة الثقافة والفنون</div>
+<div class="uni">جامعة جيلالي ليابس - سيدي بلعباس • مختبر المخترع الذكي</div>
+</div>
+<h1>ملف براءة اختراع — INAPI</h1>
+<p style="text-align:center">التاريخ: ${date}</p>
+<h2>عنوان الاختراع</h2>
+<table><tr><td class="k">العنوان</td><td>${x(title)}</td></tr></table>
+<h2>المجال التقني</h2>
+<table><tr><td class="k">المجال</td><td>${x(field)}</td></tr></table>
+<h2>المشكلة التقنية</h2>
+<p>${x(problem)}</p>
+<h2>الوصف والابتكار</h2>
+<p>${x(description)}</p>
+<p><b>الابتكار:</b> ${x(innovation)}</p>
+<h2>عناصر الحماية (Claims)</h2>
+<ol style="padding-inline-start:22px">${claimsHtml}</ol>
+<div class="foot">INAPI FINGERPRINT<br>${fingerprint}<br>Verify: ${Util.esc(title)}</div>
+</body></html>"""
+}
+
+fun printInventionDoc(context: Context, title: String, field: String, problem: String, innovation: String, description: String, claims: List<String>) {
+    printHtml(context, buildInventionDocHtml(title, field, problem, innovation, description, claims), "INAPI_" + title.take(16).replace(Regex("[^\\p{L}\\p{N}]+"), "_").ifBlank { "patent" })
 }
