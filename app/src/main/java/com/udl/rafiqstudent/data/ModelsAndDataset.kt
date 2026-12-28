@@ -341,29 +341,6 @@ class AppState(private val ctx: Context) {
     var hasPendingSync: Boolean by mutableStateOf(prefs().getBoolean("pending_sync", false))
         private set
 
-    /**
-     * Reads the user-provided Gemini API key from private storage.
-     */
-    private fun readGeminiApiKey(): String = prefs().getString("gemini_api_key", "") ?: ""
-
-    /**
-     * Optional API key the user entered in-app (AI Assistant → settings).
-     * Persisted in private SharedPreferences — never written into the
-     * exported/backup document and never committed to source control.
-     * When set it takes precedence over the build-time key from
-     * [com.udl.rafiqstudent.BuildConfig.GEMINI_API_KEY].
-     */
-    var geminiApiKey: String by mutableStateOf(readGeminiApiKey())
-        private set
-
-    /**
-     * Save (or clear, with a blank value) the user-provided Gemini API key.
-     */
-    fun setGeminiApiKey(key: String) {
-        geminiApiKey = key.trim()
-        prefs().edit().putString("gemini_api_key", geminiApiKey).apply()
-    }
-
     private fun prefs() = ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
 
     private fun load(): AppData = try {

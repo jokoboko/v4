@@ -233,7 +233,26 @@ fun GlassCard(
     val shape = RoundedCornerShape(24.dp)
     var m = modifier.fillMaxWidth()
     if (!c.dark) m = m.shadow(6.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000))
-    m = m.clip(shape).background(if (c.dark) c.card.copy(alpha = 0.88f) else c.card).border(1.dp, c.border, shape)
+    // Liquid Glass: translucent gradient fill — a bright glossy sheen at the
+    // top that fades down into the frosted card body — plus a crisp border.
+    val glassFill = if (c.dark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.04f),
+                c.card.copy(alpha = 0.88f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.72f),
+                Color.White.copy(alpha = 0.38f),
+                c.card
+            )
+        )
+    }
+    m = m.clip(shape).background(glassFill).border(1.dp, c.border, shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Column(m.padding(padding), content = content)
 }
@@ -296,8 +315,15 @@ fun AuroraButton(
     val c = LocalAurora.current
     val shape = RoundedCornerShape(16.dp)
     var m = modifier.height(46.dp).alpha(if (enabled) 1f else 0.4f).clip(shape)
-    m = if (filled) m.background(Brush.horizontalGradient(listOf(c.coral, c.indigo)))
-    else m.border(1.dp, c.border, shape).background(c.card.copy(alpha = if (c.dark) 0.5f else 1f))
+    m = if (filled) {
+        // Liquid Glass: gradient body + a top-down white sheen for wet glass.
+        m.background(Brush.horizontalGradient(listOf(c.coral, c.indigo)))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0f))))
+    } else {
+        m.background(c.card.copy(alpha = if (c.dark) 0.5f else 1f))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)))
+            .border(1.dp, c.border, shape)
+    }
     Row(
         m.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.Center,
@@ -584,7 +610,16 @@ fun FloatingBottomDock(
             .height(64.dp)
             .shadow(14.dp, shape, ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
             .clip(shape)
-            .background(if (c.dark) Color(0xFF10192E) else Color.White)
+            // Liquid Glass: translucent frosted body + a top sheen + border.
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (c.dark) Color(0xFF16233C) else Color.White,
+                        if (c.dark) Color(0xFF10192E) else Color(0xFFF8FAFC)
+                    )
+                )
+            )
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (c.dark) 0.10f else 0.45f), Color.Transparent)))
             .border(1.dp, c.border, shape)
     ) {
         val itemW = maxWidth / items.size
