@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Work
@@ -69,7 +68,6 @@ import com.udl.rafiqstudent.data.NetworkStatus
 import com.udl.rafiqstudent.data.rememberNetworkStatus
 import com.udl.rafiqstudent.ui.screens.AcademiaScreen
 import com.udl.rafiqstudent.ui.screens.AiAdvisorSheet
-import com.udl.rafiqstudent.ui.screens.AiAssistantScreen
 import com.udl.rafiqstudent.ui.screens.Dest
 import com.udl.rafiqstudent.ui.screens.ExposeScreen
 import com.udl.rafiqstudent.ui.screens.HomeScreen
@@ -99,7 +97,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private val DOCK_DESTS = listOf(
-    Dest.HOME, Dest.INTERNSHIP, Dest.EXPOSE, Dest.ACADEMIA, Dest.MARKET, Dest.ROADMAP, Dest.LOGISTICS, Dest.AI_ASSISTANT
+    Dest.HOME, Dest.INTERNSHIP, Dest.EXPOSE, Dest.ACADEMIA, Dest.MARKET, Dest.ROADMAP, Dest.LOGISTICS
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,8 +145,7 @@ fun RafiqApp(state: AppState) {
             DockItem(t("الأكاديميا", "Académie", "Academia"), Icons.Rounded.School),
             DockItem(t("السوق", "Marché", "Market"), Icons.Rounded.ShoppingBag),
             DockItem(t("المنحة", "Bourse", "Grant"), Icons.Rounded.Payments),
-            DockItem(t("المرافق", "Services", "Places"), Icons.Rounded.Apartment),
-            DockItem(t("المساعد", "Assistant", "Assistant"), Icons.Rounded.Send)
+            DockItem(t("المرافق", "Services", "Places"), Icons.Rounded.Apartment)
         )
 
         AuroraBackground {
@@ -173,7 +170,6 @@ fun RafiqApp(state: AppState) {
                             Dest.MARKET -> MarketScreen(state)
                             Dest.ROADMAP -> RoadmapScreen(state)
                             Dest.LOGISTICS -> LogisticsScreen(state)
-                            Dest.AI_ASSISTANT -> AiAssistantScreen(state, status)
                             Dest.PITCH -> Pitch1275Screen(state)
                         }
                     }
