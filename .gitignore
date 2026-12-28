@@ -1,0 +1,26 @@
+# ── Local configuration & secrets ────────────────────────────
+# local.properties may contain your Gemini API key — NEVER commit it.
+local.properties
+*.jks
+*.keystore
+
+# ── Gradle / Android build outputs ───────────────────────────
+.gradle/
+build/
+app/build/
+**/build/
+local.properties
+
+# ── Android Studio / IntelliJ ────────────────────────────────
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+orodapp-debug.apk
+
+# ── Misc ─────────────────────────────────────────────────────
+.DS_Store
+*.log
+node_modules/
+dist/

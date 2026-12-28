@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <exclude domain="sharedpref" path="rafiq_sba_prefs.xml" />
+</data-extraction-rules>
