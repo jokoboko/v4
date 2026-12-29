@@ -58,6 +58,13 @@ class AppUiFlowTest {
 
     /** Taps the clickable container that owns a node with [text]. */
     private fun tapNodeWithText(text: String) {
+        val clickables = composeRule
+            .onAllNodes(hasClickAction() and hasAnyDescendant(hasText(text)))
+            .fetchSemanticsNodes().size
+        if (clickables != 1) {
+            val allText = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
+            throw AssertionError("tapProbe text='$text' clickables=$clickables textNodes=$allText")
+        }
         composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(text))).performClick()
         composeRule.waitForIdle()
     }
@@ -89,6 +96,12 @@ class AppUiFlowTest {
         composeRule.waitForIdle()
 
         fun tapChip(label: String) {
+            val clickables = composeRule
+                .onAllNodes(hasClickAction() and hasAnyDescendant(hasText(label)))
+                .fetchSemanticsNodes().size
+            if (clickables != 1) {
+                throw AssertionError("chipProbe label='$label' clickables=$clickables")
+            }
             composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(label)))
                 .performScrollTo().performClick()
             composeRule.waitForIdle()
