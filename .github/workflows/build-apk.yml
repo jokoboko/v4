@@ -30,7 +30,19 @@ jobs:
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK (repo Gradle wrapper)
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+        continue-on-error: true
+        run: ./gradlew assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
+      - name: Surface Kotlin errors
+        if: ${{ failure() }}
+        run: |
+          set +e
+          grep -E "^(e:|w:) " build.log | grep -v "warning" | while IFS= read -r line; do
+            f=$(echo "$line" | cut -d: -f2)
+            rest=$(echo "$line" | cut -d: -f3-)
+            ln=$(echo "$rest" | cut -d: -f1)
+            echo "::error file=$f,line=$ln::$line"
+          done
+          exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
