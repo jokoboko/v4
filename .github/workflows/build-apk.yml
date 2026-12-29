@@ -39,17 +39,19 @@ jobs:
         if: ${{ steps.test.outcome == 'failure' }}
         run: |
           set +e
-          grep -E "^(e:|w:) " test.log | grep -v "warning" | while IFS= read -r line; do
-            f=$(echo "$line" | cut -d: -f2)
-            rest=$(echo "$line" | cut -d: -f3-)
-            ln=$(echo "$rest" | cut -d: -f1)
-            echo "::error file=$f,line=$ln::$line"
-          done
-          grep -B1 -A8 -E "FAILED" test.log | head -n 80 | while IFS= read -r line; do
+          echo "::error::=== grep FAILED/exceptions ==="
+          grep -E "FAILED|AssertionError|timed out|Caused by|Exception in" test.log | head -n 50 | while IFS= read -r line; do
             echo "::error::$line"
           done
-          grep -E "AssertionError|Exception in|Caused by:|error:" test.log | head -n 40 | while IFS= read -r line; do
+          echo "::error::=== tail of test.log ==="
+          tail -n 45 test.log | while IFS= read -r line; do
             echo "::error::$line"
+          done
+          echo "::error::=== JUnit XML ==="
+          ls -R app/build/test-results/ 2>&1 | head -n 20 | while IFS= read -r line; do echo "::error::$line"; done
+          for x in app/build/test-results/testDebugUnitTest/*.xml; do
+            echo "::error::XML $x"
+            grep -oE 'message="[^"]{0,280}' "$x" | head -n 8 | while IFS= read -r l; do echo "::error::$l"; done
           done
           exit 1
 
