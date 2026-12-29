@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -142,6 +141,12 @@ class AppUiFlowTest {
         tapNodeWithText("ابدأ • Start")
         tapNodeWithText("اختبار الكفاءة")
 
+        // The pager/tab-switch composition can lag under Robolectric: wait
+        // until the competence form (field) is actually composed.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("specialtyField", useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
+        }
         // Manual free-text specialty field; no preset suggestion chips.
         composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true).assertExists()
         for (track in UdlDataset.trackNames) {
@@ -151,20 +156,22 @@ class AppUiFlowTest {
             }
         }
 
-        // TEMP PROBE (one CI cycle): why is the start button enabled with a blank specialty?
-        val btnCfg = composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true)
-            .fetchSemanticsNode().config
-        val fieldNow = try {
-            composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsProperties.EditableText].text
-        } catch (e: Exception) { "<err>" }
-        throw AssertionError(
-            "btnProbe dSpec='${state.data.specialty}' field='$fieldNow' " +
-            "onClick=${btnCfg.contains(SemanticsActions.OnClick)} disabled=${btnCfg.contains(SemanticsProperties.Disabled)}"
-        )
+        fun startBtnHasOnClick(): Boolean {
+            val nodes = composeRule.onAllNodesWithTag("startCompetenceBtn", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            return nodes.size == 1 && nodes[0].config.contains(SemanticsActions.OnClick)
+        }
+        // Disabled start button: composed, but no OnClick action while the
+        // specialty is blank (poll: composition timing varies under Robolectric).
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            val nodes = composeRule.onAllNodesWithTag("startCompetenceBtn", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            nodes.size == 1 && !nodes[0].config.contains(SemanticsActions.OnClick)
+        }
         composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true)
             .performTextReplacement("إدارة الموارد البشرية")
-        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsEnabled()
+        // Typing the specialty enables Start (button gains its OnClick action).
+        composeRule.waitUntil(timeoutMillis = 10_000) { startBtnHasOnClick() }
     }
 
     @Test
