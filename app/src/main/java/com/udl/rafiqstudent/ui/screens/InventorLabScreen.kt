@@ -150,7 +150,7 @@ private fun ProblemHunterTab(state: AppState) {
                     aiBusy = true; aiError = null
                     hunterScope.launch {
                         val prompt = "You are an innovation scout for Algerian university students. " +
-                            "Domain/problem area: "" + domainText.trim() + "". " +
+                            "Domain/problem area: \"" + domainText.trim() + "\". " +
                             "Generate 4 real, concrete problems actually faced in this domain in Algeria (campus, city, market). " +
                             "For each problem give a title and exactly 5 root-cause questions in 5-Whys style (questions only, no solutions). " +
                             "Write everything in the same language as the domain text. " +
@@ -283,8 +283,8 @@ private fun TrizTab(state: AppState, context: Context) {
                 } else {
                     aiBusy = true; aiError = null
                     trizScope.launch {
-                        val prompt = "You are a TRIZ/SCAMPER innovation expert. Domain A: "" + fieldA.trim() +
-                            "". Domain B: "" + fieldB.trim() + "". " +
+                        val prompt = "You are a TRIZ/SCAMPER innovation expert. Domain A: \"" + fieldA.trim() +
+                            "\". Domain B: \"" + fieldB.trim() + "\". " +
                             "Invent exactly 3 genuinely novel innovations created by transferring a principle/mechanism from A into B " +
                             "(or the reverse). For each idea: name the TRIZ principle used, explain the mechanism concretely, " +
                             "state the benefit, and end with one first prototype step a student can build cheaply in Algeria. " +
@@ -348,8 +348,8 @@ private fun WhatIfTab(state: AppState) {
                 } else {
                     aiBusy = true; aiError = null
                     whatIfScope.launch {
-                        val prompt = "You are a deep-tech innovation analyst. The user asks: What if we exploit "" + concept.trim() +
-                            "" in a student-built product in Algeria? Write in the same language as the prompt. Cover: " +
+                        val prompt = "You are a deep-tech innovation analyst. The user asks: What if we exploit \"" + concept.trim() +
+                            "\" in a student-built product in Algeria? Write in the same language as the prompt. Cover: " +
                             "(1) a concrete scenario/product idea, (2) technical feasibility (physics, components, limits, risks), " +
                             "(3) market feasibility (user, willingness to pay in DZD, competitors), (4) one cheap first experiment to validate it."
                         val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 2048)
@@ -419,7 +419,7 @@ private fun PrototypingTab(state: AppState, context: Context) {
                     aiBusy = true; aiError = null
                     protoScope.launch {
                         val prompt = "You are a senior embedded-systems engineer prototyping for an Algerian university student. " +
-                            "Project/problem: "" + problem.trim() + "". Domain: " + domains[domainIdx].second + ". " +
+                            "Project/problem: \"" + problem.trim() + "\". Domain: " + domains[domainIdx].second + ". " +
                             "Target language/platform: " + langs[langIdx] + ". " +
                             "Reply in the same language as the project description, in exactly three sections headed ARCHITECTURE:, BOM:, CODE:. " +
                             "ARCHITECTURE: system blocks and how they connect, sensors/actuators, power, data flow. " +
@@ -551,8 +551,8 @@ private fun AgentRoomTab(state: AppState) {
                 } else {
                     aiBusy = true; aiError = null
                     agentScope.launch {
-                        val prompt = "Run a real 3-persona debate about this student innovation. Problem: "" + problem.trim() +
-                            "". Proposed innovation: "" + innovation.trim() + "". " +
+                        val prompt = "Run a real 3-persona debate about this student innovation. Problem: \"" + problem.trim() +
+                            "\". Proposed innovation: \"" + innovation.trim() + "\". " +
                             "Personas: ENGINEER (technical feasibility, architecture, risks), STRATEGIST (Algerian market: users, price in DZD, competition, 1275 startup angle), SKEPTIC (critical: why it may fail, prior art, missing evidence). " +
                             "Each persona speaks 2-4 concrete sentences addressing the others. Write in the same language as the inputs. " +
                             "Start each persona block with a line containing only ENGINEER: or STRATEGIST: or SKEPTIC:"
@@ -668,8 +668,8 @@ private fun StressTestTab(state: AppState) {
                 } else {
                     aiBusy = true; aiError = null
                     stressScope.launch {
-                        val prompt = "You are a patent prior-art analyst and reliability engineer. Innovation claim: "" + innovation.trim() +
-                            "". Constraints: estimated cost " + cost + " DZD, power " + power + " W, size " + size + " cm. " +
+                        val prompt = "You are a patent prior-art analyst and reliability engineer. Innovation claim: \"" + innovation.trim() +
+                            "\". Constraints: estimated cost " + cost + " DZD, power " + power + " W, size " + size + " cm. " +
                             "Write in the same language as the innovation. Cover: (1) prior-art comparison — what similar solutions exist and what is genuinely different here, " +
                             "(2) the most likely failure modes of this design, (3) concrete engineering fixes for each failure mode, (4) what evidence/prototype test would prove novelty."
                         val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 2048)
