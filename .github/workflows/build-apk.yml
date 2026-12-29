@@ -51,6 +51,21 @@ jobs:
           grep -E "AssertionError|Exception in|Caused by:|error:" test.log | head -n 40 | while IFS= read -r line; do
             echo "::error::$line"
           done
+          python3 - <<'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              for tc in root.iter("testcase"):
+                  for fail in list(tc.iter("failure")) + list(tc.iter("error")):
+                      name = str(tc.get("classname", "")) + "." + str(tc.get("name", ""))
+                      msg = (fail.get("message") or "").replace("\n", " ")[:350]
+                      print("::error::FAIL " + name + " :: " + msg)
+                      for line in (fail.text or "").splitlines()[:8]:
+                          print("::error::" + line[:300])
+          PYEOF
           exit 1
 
       - name: Build debug APK (repo Gradle wrapper)

@@ -65,6 +65,7 @@ class AppUiFlowTest {
     /** Passes the first-launch gate in Offline mode and lands on the workspace. */
     private fun enterWorkspaceOffline() {
         composeRule.setContent { RafiqApp(state) }
+        composeRule.waitForIdle()
         tapNodeWithText("ابدأ أوفلاين")
     }
 
