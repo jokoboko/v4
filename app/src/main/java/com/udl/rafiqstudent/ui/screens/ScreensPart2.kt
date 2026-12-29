@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import com.udl.rafiqstudent.domain.EligibilityEngine
 import com.udl.rafiqstudent.domain.LmdEngine
 import com.udl.rafiqstudent.domain.MONTHLY_SCHOLARSHIP_DA
 import com.udl.rafiqstudent.domain.Util
+import com.udl.rafiqstudent.domain.GeminiClient
 import com.udl.rafiqstudent.domain.printHtml
 import com.udl.rafiqstudent.domain.printProtectedDocument
 import com.udl.rafiqstudent.ui.theme.AField
@@ -96,6 +98,7 @@ import com.udl.rafiqstudent.ui.theme.Txt
 import com.udl.rafiqstudent.ui.theme.copyToClipboard
 import com.udl.rafiqstudent.ui.theme.t
 import com.udl.rafiqstudent.ui.theme.toast
+import kotlinx.coroutines.launch
 
 private fun toD2(s: String): Double = s.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
 
@@ -1080,6 +1083,9 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val messages = remember { mutableStateListOf<Pair<Boolean, String>>() }
     var input by remember { mutableStateOf("") }
+    val advisorScope = rememberCoroutineScope()
+    var aiBusy by remember { mutableStateOf(false) }
+    val msgAiThinking = t("جارٍ التفكير عبر Gemini…", "Réflexion via Gemini…", "Thinking via Gemini…")
     val listState = rememberLazyListState()
 
     val (greeting, suggestions, branchPrompt) = branchContext(dest, state.data, lang)
@@ -1095,10 +1101,25 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
     }
 
     fun send(text: String) {
-        if (text.isBlank()) return
-        messages.add(Pair(true, text.trim()))
-        messages.add(Pair(false, branchReply(dest, text, state.data, lang) ?: Advisor.reply(text, state.data)))
+        if (text.isBlank() || aiBusy) return
+        val question = text.trim()
+        messages.add(Pair(true, question))
         input = ""
+        val offline = branchReply(dest, question, state.data, lang) ?: Advisor.reply(question, state.data)
+        if (state.isGeminiReady()) {
+            aiBusy = true
+            advisorScope.launch {
+                val online = GeminiClient.chat(
+                    state.userGeminiApiKey,
+                    "Current branch: $dest. Branch context: $branchPrompt",
+                    question
+                )
+                aiBusy = false
+                messages.add(Pair(false, online ?: offline))
+            }
+        } else {
+            messages.add(Pair(false, offline))
+        }
     }
 
     ModalBottomSheet(
@@ -1112,7 +1133,11 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Txt(t("المرشد الجامعي الذكي", "Conseiller intelligent", "Smart university advisor"), size = 17.sp, weight = FontWeight.ExtraBold)
-                    Dim(t("يعمل دون إنترنت • يقرأ بياناتك", "Hors-ligne • lit vos données", "Offline • reads your data"), size = 11.sp)
+                    Dim(
+                        if (state.isGeminiReady()) t("متصل بـ Gemini الذكي • وضع أونلاين", "Connecté à Gemini IA • mode en ligne", "Connected to Gemini AI • online mode")
+                        else t("يعمل دون إنترنت • يقرأ بياناتك", "Hors-ligne • lit vos données", "Offline • reads your data"),
+                        size = 11.sp
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -1122,6 +1147,7 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
                 }
                 itemsIndexed(messages) { _, m -> Bubble(m.first, m.second) }
             }
+            if (aiBusy) Dim(msgAiThinking, Modifier.padding(bottom = 6.dp), 11.sp)
             Spacer(Modifier.height(6.dp))
             ChipRow(suggestions, -1, { i -> send(suggestions[i]) })
             Spacer(Modifier.height(6.dp))

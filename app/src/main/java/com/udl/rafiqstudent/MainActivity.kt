@@ -1,6 +1,8 @@
 package com.udl.rafiqstudent
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
@@ -29,6 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,10 +51,16 @@ import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -64,7 +76,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -94,6 +110,7 @@ import com.udl.rafiqstudent.ui.theme.Dim
 import com.udl.rafiqstudent.ui.theme.GlassCard
 import com.udl.rafiqstudent.ui.theme.AuroraButton
 import com.udl.rafiqstudent.ui.theme.t
+import com.udl.rafiqstudent.ui.theme.toast
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,6 +248,7 @@ fun RafiqApp(state: AppState) {
         var dest by remember { mutableStateOf(Dest.HOME) }
         var inWorkspace by remember { mutableStateOf(false) }
         var showAi by remember { mutableStateOf(false) }
+        var showModeSheet by remember { mutableStateOf(false) }
         val pager = rememberPagerState(pageCount = { DOCK_PAGES.size }, initialPage = 0)
         val coroutineScope = rememberCoroutineScope()
 
@@ -260,8 +278,11 @@ fun RafiqApp(state: AppState) {
         val info = branchInfo(dest)
 
         AuroraBackground {
+            if (!state.hasConfiguredMode) {
+                ModeGateScreen(state)
+            } else {
             Column(Modifier.fillMaxSize()) {
-                TopBar(state, lang, role)
+                TopBar(state, lang, role) { showModeSheet = true }
 
                 // Floating glass back button (رجوع) at the top of the workspace
                 Box(Modifier.fillMaxWidth().height(if (inWorkspace) 46.dp else 0.dp).padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -383,6 +404,141 @@ fun RafiqApp(state: AppState) {
             }
 
             if (showAi) AiAdvisorSheet(state, dest) { showAi = false }
+            }
+            if (showModeSheet) ModeSettingsSheet(state) { showModeSheet = false }
+        }
+    }
+}
+
+// ── First-launch mode gate + persistent Mode & API-key sheet ─────
+
+@Composable
+private fun ModeGateScreen(state: AppState) {
+    AuroraBackground {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Txt(
+                text = t("اختر وضع تشغيل التطبيق", "Choisissez le mode de l'application", "Choose the app operating mode"),
+                size = 24.sp, weight = FontWeight.ExtraBold, align = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Dim(
+                t("يمكنك تغيير الوضع لاحقاً في أي وقت من أيقونة السحابة في الشريط العلوي.", "Modifiable à tout moment via l'icône nuage en haut.", "You can change this anytime from the cloud icon in the top bar."),
+                Modifier.fillMaxWidth(), 13.sp, TextAlign.Center
+            )
+            Spacer(Modifier.height(18.dp))
+            ModeCards(state, showClear = false, onDone = {})
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSettingsSheet(state: AppState, onDismiss: () -> Unit) {
+    val c = LocalAurora.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (c.dark) Color(0xFF0F172A) else c.card
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Txt(
+                t("وضع التشغيل ومفتاح API الشخصي", "Mode et clé API personnelle", "Operating mode & personal API key"),
+                size = 17.sp, weight = FontWeight.ExtraBold
+            )
+            Spacer(Modifier.height(10.dp))
+            ModeCards(state, showClear = true, onDone = onDismiss)
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = LocalAurora.current
+    var keyInput by remember { mutableStateOf(state.userGeminiApiKey) }
+    val msgEnterKey = t("الصق مفتاح Gemini API الخاص بك أولاً", "Collez votre clé API Gemini d'abord", "Paste your own Gemini API key first")
+    val msgKeySaved = t("تم حفظ المفتاح ✅", "Clé enregistrée ✅", "Key saved ✅")
+    val msgCleared = t("تم مسح المفتاح — وضع أوفلاين", "Clé effacée — mode hors-ligne", "Key cleared — offline mode")
+    val msgOffline = t("وضع أوفلاين مفعّل", "Mode hors-ligne activé", "Offline mode on")
+    val msgOpenFailed = t("تعذّر فتح المتصفح", "Impossible d'ouvrir le navigateur", "Could not open the browser")
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Card 1 — Offline
+        GlassCard(padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CloudOff, null, tint = c.textDim, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Txt(t("وضع أوفلاين (بدون إنترنت)", "Mode hors-ligne", "Offline mode"), size = 16.sp, weight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Dim(t("كل الحاسبات والجداول والرسوم البيانية ومختبر المخترع وتصدير PDF/PPTX تعمل محلياً 100% دون إنترنت.", "Tous les calculs, tableaux, graphiques, le laboratoire et les exports PDF/PPTX fonctionnent 100% localement, sans internet.", "All calculators, tables, charts, the Inventor Lab and PDF/PPTX exports work 100% locally, no internet."), size = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            AuroraButton(
+                t("ابدأ أوفلاين", "Commencer hors-ligne", "Start offline"),
+                { state.setOfflineMode(); toast(ctx, msgOffline); onDone() },
+                Modifier.fillMaxWidth(), Icons.Rounded.CloudOff, filled = false
+            )
+        }
+
+        // Card 2 — Smart Online (personal Gemini key)
+        GlassCard(padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Cloud, null, tint = c.good, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Txt(t("وضع أونلاين الذكي (Gemini AI)", "Mode en ligne intelligent (Gemini AI)", "Smart Online mode (Gemini AI)"), size = 16.sp, weight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Dim(t("الصق مفتاح Gemini API الخاص بك — يُحفظ على جهازك فقط ولا يُشارك أبداً. يفعّل توليد الشرائح والملخصات والمساعد الذكي عبر Gemini.", "Collez votre clé API Gemini — stockée uniquement sur votre appareil. Active la génération de diapositives, résumés et l'assistant IA.", "Paste your own Gemini API key — stored only on your device, never shared. Enables slide, summary and AI-assistant generation via Gemini."), size = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = keyInput,
+                onValueChange = { keyInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(t("مفتاح Gemini API الخاص بك", "Votre clé API Gemini", "Your Gemini API key"), fontSize = 12.sp, fontFamily = FontFamily.SansSerif) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            Spacer(Modifier.height(8.dp))
+            AuroraButton(
+                t("احصل على مفتاح API مجاني", "Obtenir une clé API gratuite", "Get a free API key"),
+                {
+                    try {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+                    } catch (e: Exception) {
+                        toast(ctx, msgOpenFailed)
+                    }
+                },
+                Modifier.fillMaxWidth(), Icons.Rounded.ArrowForward, filled = false
+            )
+            Spacer(Modifier.height(8.dp))
+            AuroraButton(
+                t("حفظ المفتاح والبدء", "Enregistrer la clé et commencer", "Save key & start"),
+                {
+                    if (keyInput.isBlank()) toast(ctx, msgEnterKey)
+                    else if (state.setOnlineMode(keyInput)) { toast(ctx, msgKeySaved); onDone() }
+                },
+                Modifier.fillMaxWidth(), Icons.Rounded.Cloud
+            )
+            if (showClear && state.userGeminiApiKey.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                AuroraButton(
+                    t("مسح المفتاح والعودة أوفلاين", "Effacer la clé et revenir hors-ligne", "Clear key & go offline"),
+                    { state.clearGeminiApiKey(); keyInput = ""; toast(ctx, msgCleared) },
+                    Modifier.fillMaxWidth(), filled = false
+                )
+            }
         }
     }
 }
@@ -413,7 +569,7 @@ private fun OverviewCard(info: BranchInfo, onStart: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(state: AppState, lang: AppLang, role: AppRole) {
+private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: () -> Unit = {}) {
     val d = state.data
     val c = LocalAurora.current
     var roleMenu by remember { mutableStateOf(false) }
@@ -466,6 +622,29 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole) {
             contentAlignment = Alignment.Center
         ) {
             Txt(lang.code.uppercase(), size = 12.sp, weight = FontWeight.ExtraBold, color = c.coral)
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Mode & personal API key (Online cloud / Offline cloud-off)
+        Box(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (state.isOnlineMode) c.good.copy(alpha = 0.18f) else c.border.copy(alpha = 0.35f))
+                .border(1.dp, if (state.isOnlineMode) c.good.copy(alpha = 0.55f) else c.border, RoundedCornerShape(50))
+                .clickable { onModeClick() }.padding(horizontal = 9.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (state.isOnlineMode) Icons.Rounded.Cloud else Icons.Rounded.CloudOff, null,
+                    tint = if (state.isOnlineMode) c.good else c.textDim, modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Box(
+                    Modifier.size(8.dp).clip(CircleShape)
+                        .background(if (state.isOnlineMode) Color(0xFF22D3EE) else c.textDim.copy(alpha = 0.5f))
+                )
+            }
         }
 
         Spacer(Modifier.width(8.dp))

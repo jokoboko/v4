@@ -1,5 +1,8 @@
 package com.udl.rafiqstudent.ui.screens
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +69,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +77,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -99,6 +106,7 @@ import com.udl.rafiqstudent.domain.InternshipRequestData
 import com.udl.rafiqstudent.domain.LmdEngine
 import com.udl.rafiqstudent.domain.QuizResult
 import com.udl.rafiqstudent.domain.QuizSession
+import com.udl.rafiqstudent.domain.GeminiClient
 import com.udl.rafiqstudent.domain.TextTools
 import com.udl.rafiqstudent.domain.MONTHLY_SCHOLARSHIP_DA
 import com.udl.rafiqstudent.domain.Util
@@ -132,7 +140,12 @@ import com.udl.rafiqstudent.ui.theme.t
 import com.udl.rafiqstudent.ui.theme.toast
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 enum class Dest { HOME, INVENTOR, ACADEMIA, INTERNSHIP, PITCH, EXPOSE, MARKET, LOGISTICS }
 
@@ -815,50 +828,241 @@ fun InternshipScreen(state: AppState) {
 private val GOLD = Color(0xFFFFD60A)
 private val AAA_BG = Color(0xFF05070A)
 
+private fun accentColorOf(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(hex))
+} catch (e: Exception) {
+    GOLD
+}
+
+private fun decodeSampledFile(path: String, maxDim: Int = 1280): Bitmap? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeFile(path, opts)
+    }
+} catch (e: Exception) {
+    null
+}
+
+/** Copies a picked image into app-private storage (downscaled JPEG) and returns its file path. */
+private fun savePickedImage(ctx: Context, uri: Uri): String? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        null
+    } else {
+        var sample = 1
+        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (bmp == null) {
+            null
+        } else {
+            val dir = File(ctx.filesDir, "slide_images").apply { mkdirs() }
+            val out = File(dir, "slide_" + System.currentTimeMillis() + ".jpg")
+            FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            bmp.recycle()
+            out.absolutePath
+        }
+    }
+} catch (e: Exception) {
+    null
+}
+
 @Composable
-fun SlideView(s: Slide, index: Int, total: Int, fontSp: Int, modifier: Modifier = Modifier) {
-    CompositionLocalProvider(LocalAurora provides DarkAurora) {
-        val cover = index == 0 && s.style == 0
-        Column(
-            modifier.background(AAA_BG).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = if (cover) Alignment.CenterHorizontally else Alignment.Start
-        ) {
-            if (cover) Spacer(Modifier.height(30.dp))
-            Txt(s.title, size = (fontSp + if (cover) 14 else 8).sp, weight = FontWeight.ExtraBold, color = GOLD, align = if (cover) TextAlign.Center else null)
-            val hasData = s.labels.isNotEmpty()
-            when (s.style) {
-                1 -> s.bullets.chunked(2).forEach { rowItems ->
+private fun SlideImageView(imagePath: String, modifier: Modifier = Modifier, heightDp: Int = 190) {
+    val ctx = LocalContext.current
+    val bmp = remember(imagePath) {
+        val fromFile = if (File(imagePath).isFile) decodeSampledFile(imagePath) else null
+        if (fromFile != null) fromFile else try {
+            ctx.contentResolver.openInputStream(Uri.parse(imagePath))?.use { BitmapFactory.decodeStream(it) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp.asImageBitmap(), contentDescription = null,
+            modifier = modifier.height(heightDp.dp).clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1B2230)).border(1.dp, GOLD, RoundedCornerShape(16.dp)),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            modifier.height(heightDp.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1B2230)).border(1.dp, GOLD, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) { Txt("🖼️", size = 32.sp) }
+    }
+}
+
+@Composable
+private fun SlideGraphic(s: Slide, fontSp: Int, accent: Color) {
+    val items = s.bullets.filter { it.isNotBlank() }
+    if (items.isEmpty()) return
+    when (s.graphicKind) {
+        "compare" -> {
+            val half = (items.size + 1) / 2
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.take(half).forEach { b ->
+                        Box(Modifier.fillMaxWidth().border(2.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                            Txt(b, size = fontSp.sp, color = Color.White)
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.drop(half).forEach { b ->
+                        Box(Modifier.fillMaxWidth().border(2.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                            Txt(b, size = fontSp.sp, color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+        "timeline" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.forEachIndexed { i, b ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(accent),
+                        contentAlignment = Alignment.Center
+                    ) { Txt("${i + 1}", size = 13.sp, weight = FontWeight.ExtraBold, color = Color.Black) }
+                    Spacer(Modifier.width(10.dp))
+                    Txt(b, Modifier.weight(1f), fontSp.sp, color = Color.White)
+                }
+            }
+        }
+        "icons" -> {
+            val glyphs = listOf("🎓", "📚", "🔬", "💡", "🏛️", "⭐")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.chunked(2).forEachIndexed { ci, rowItems ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rowItems.forEach { b ->
-                            Box(Modifier.weight(1f).border(2.dp, GOLD, RoundedCornerShape(14.dp)).padding(12.dp)) {
-                                Txt(b, size = fontSp.sp, color = Color.White)
+                        rowItems.forEachIndexed { i, b ->
+                            Box(
+                                Modifier.weight(1f).border(2.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Txt(glyphs[(ci * 2 + i) % glyphs.size], size = 28.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    Txt(b, size = fontSp.sp, color = Color.White, align = TextAlign.Center)
+                                }
                             }
                         }
                         if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+            }
+        }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEachIndexed { i, b ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(accent),
+                        contentAlignment = Alignment.Center
+                    ) { Txt("${i + 1}", size = 13.sp, weight = FontWeight.ExtraBold, color = Color.Black) }
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f).border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(10.dp)) {
+                        Txt(b, size = fontSp.sp, color = Color.White)
+                    }
+                    if (i < items.size - 1) {
+                        Spacer(Modifier.width(8.dp))
+                        Txt("↓", size = 18.sp, weight = FontWeight.Bold, color = accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SlideView(s: Slide, index: Int, total: Int, fontSp: Int, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalAurora provides DarkAurora) {
+        val cover = index == 0 && s.style == 0
+        val accent = accentColorOf(s.accent)
+        val bg = when (s.theme) {
+            "dark" -> Color(0xFF0B1220)
+            "split" -> Color(0xFF101826)
+            "cards" -> Color(0xFF151A2A)
+            else -> AAA_BG
+        }
+        val hasGraphic = s.graphicKind.isNotBlank()
+        Column(
+            modifier.background(bg).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = if (cover) Alignment.CenterHorizontally else Alignment.Start
+        ) {
+            if (s.theme == "split") {
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(accent))
+            }
+            if (cover) Spacer(Modifier.height(30.dp))
+            if (index == 0 && s.coverBadge.isNotBlank()) {
+                Txt(s.coverBadge, size = 40.sp, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+            Txt(s.title, size = (fontSp + if (cover) 14 else 8).sp, weight = FontWeight.ExtraBold, color = accent, align = if (cover) TextAlign.Center else null)
+            if (index == 0) {
+                if (s.subtitle.isNotBlank()) {
+                    Txt(s.subtitle, size = fontSp.sp, color = Color.White, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+                val meta = listOf(
+                    s.coverUniversity, s.coverFaculty, s.coverDepartment,
+                    if (s.coverStudent.isNotBlank()) "الطالب: " + s.coverStudent else "",
+                    if (s.coverSupervisor.isNotBlank()) "إشراف الأستاذ: " + s.coverSupervisor else "",
+                    if (s.coverYear.isNotBlank()) "السنة الجامعية: " + s.coverYear else ""
+                ).filter { it.isNotBlank() }
+                meta.forEach { line ->
+                    Txt(line, size = (fontSp - 2).coerceAtLeast(10).sp, color = Color(0xFFCBD5E1), align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (s.imageUri.isNotBlank()) {
+                SlideImageView(s.imageUri, Modifier.fillMaxWidth())
+            }
+            val hasData = s.labels.isNotEmpty() || s.tableRows.isNotEmpty()
+            when (s.style) {
+                1 -> {
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.chunked(2).forEach { rowItems ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowItems.forEach { b ->
+                                Box(Modifier.weight(1f).border(2.dp, accent, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                                    Txt(b, size = fontSp.sp, color = Color.White)
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
                 2 -> {
-                    if (hasData) SlideTable(s, fontSp)
-                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                    if (hasData) SlideTable(s, fontSp, accent)
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
                 }
                 3 -> {
                     if (hasData) BarChart(s.labels, s.values, Modifier.fillMaxWidth().height(190.dp))
-                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
                 }
                 4 -> {
                     if (hasData) {
-                        SlideTable(s, fontSp)
+                        SlideTable(s, fontSp, accent)
                         BarChart(s.labels, s.values, Modifier.fillMaxWidth().height(170.dp))
                     }
-                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
                 }
                 5 -> {
                     if (hasData) PieChart(s.labels, s.values)
-                    s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.forEach { Txt("• $it", size = fontSp.sp, color = Color.White) }
                 }
-                else -> s.bullets.forEach {
-                    Txt(if (cover) it else "• $it", size = fontSp.sp, color = Color.White, align = if (cover) TextAlign.Center else null)
+                else -> {
+                    if (hasGraphic) SlideGraphic(s, fontSp, accent)
+                    else s.bullets.forEach {
+                        Txt(if (cover) it else "• $it", size = fontSp.sp, color = Color.White, align = if (cover) TextAlign.Center else null)
+                    }
                 }
             }
             Dim("${index + 1} / $total", size = 11.sp)
@@ -867,11 +1071,32 @@ fun SlideView(s: Slide, index: Int, total: Int, fontSp: Int, modifier: Modifier 
 }
 
 @Composable
-private fun SlideTable(s: Slide, fontSp: Int) {
+private fun SlideTable(s: Slide, fontSp: Int, accent: Color = GOLD) {
+    if (s.tableRows.isNotEmpty() || s.tableHeaders.isNotEmpty()) {
+        val cols = maxOf(s.tableHeaders.size, s.tableRows.maxOfOrNull { it.size } ?: 0)
+        if (cols == 0) return
+        Column(Modifier.fillMaxWidth().border(1.dp, Color.White, RoundedCornerShape(10.dp))) {
+            if (s.tableHeaders.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().background(accent.copy(alpha = 0.18f)).padding(8.dp)) {
+                    (0 until cols).forEach { ci ->
+                        Txt(s.tableHeaders.getOrElse(ci) { "" }, Modifier.weight(1f), (fontSp - 2).coerceAtLeast(9).sp, FontWeight.Bold, accent)
+                    }
+                }
+            }
+            s.tableRows.forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                    (0 until cols).forEach { ci ->
+                        Txt(row.getOrElse(ci) { "" }, Modifier.weight(1f), (fontSp - 2).coerceAtLeast(9).sp, color = Color.White)
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().border(1.dp, Color.White, RoundedCornerShape(10.dp))) {
         s.labels.forEachIndexed { i, l ->
             Row(Modifier.fillMaxWidth().padding(8.dp)) {
-                Txt(l, Modifier.weight(1f), (fontSp - 2).sp, FontWeight.Bold, GOLD)
+                Txt(l, Modifier.weight(1f), (fontSp - 2).sp, FontWeight.Bold, accent)
                 Txt(Util.fmt(s.values.getOrElse(i) { 0.0 }), size = (fontSp - 2).sp, color = Color.White)
             }
         }
@@ -936,6 +1161,8 @@ fun ExposeScreen(state: AppState) {
     val cur = slides[sel]
     var viewer by remember { mutableStateOf(false) }
     var rawText by remember { mutableStateOf("") }
+    val editorScope = rememberCoroutineScope()
+    var exposeAiBusy by remember { mutableStateOf(false) }
 
     val styleNames = listOf(
         t("نقاط مركزة", "Points clés", "Focus bullets"),
@@ -948,6 +1175,8 @@ fun ExposeScreen(state: AppState) {
     val msgBinary = t("اختر ملفاً نصياً (txt/md/csv/html)", "Choisissez un fichier texte", "Choose a text file")
     val msgBuilt = t("تم توليد الشرائح تلقائياً ✅", "Diapositives générées ✅", "Slides generated ✅")
     val msgNoText = t("أدخل نصاً أولاً", "Saisissez du texte", "Enter some text first")
+    val msgAiWorking = t("جارٍ التوليد الذكي عبر Gemini…", "Génération IA via Gemini…", "Generating with Gemini AI…")
+    val msgImageFailed = t("تعذّر قراءة الصورة المختارة", "Impossible de lire l'image choisie", "Could not read the picked image")
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -963,6 +1192,16 @@ fun ExposeScreen(state: AppState) {
     fun setSlide(n: Slide) {
         val at = sel
         state.update { copy(slides = this.slides.mapIndexed { i, s -> if (i == at) n else s }) }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            editorScope.launch {
+                val path = withContext(Dispatchers.IO) { savePickedImage(ctx, uri) }
+                if (path == null) toast(ctx, msgImageFailed)
+                else setSlide(slides[sel].copy(imageUri = path))
+            }
+        }
     }
 
     if (viewer) ExposeViewer(slides, d.fontSize, { f -> state.update { copy(fontSize = f) } }, { viewer = false })
@@ -1042,30 +1281,190 @@ fun ExposeScreen(state: AppState) {
             SlideView(cur, sel, slides.size, d.fontSize, Modifier.fillMaxWidth())
         }
 
-        // Editor
+        // Editor (rich visual builder: cover metadata, design/themes, graphics, image, interactive table)
         key(sel, slides.size) {
             var title by remember { mutableStateOf(cur.title) }
             var bullets by remember { mutableStateOf(cur.bullets.joinToString("\n")) }
-            var data by remember { mutableStateOf(Util.pairsToText(cur.labels, cur.values)) }
+            var headers by remember {
+                mutableStateOf(if (cur.tableHeaders.isNotEmpty()) cur.tableHeaders else listOf("البيان", "القيمة"))
+            }
+            var rows by remember {
+                mutableStateOf(
+                    if (cur.tableRows.isNotEmpty()) cur.tableRows
+                    else cur.labels.mapIndexed { i, l -> listOf(l, Util.fmt(cur.values.getOrElse(i) { 0.0 })) }
+                )
+            }
+            fun syncTable(h: List<String>, r: List<List<String>>) {
+                headers = h; rows = r
+                val labs = r.map { it.firstOrNull() ?: "" }
+                val vals = r.map { row -> row.getOrNull(1)?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0 }
+                setSlide(cur.copy(tableHeaders = h, tableRows = r, labels = labs, values = vals))
+            }
+            val themeNames = listOf(
+                t("كلاسيك أكاديمي", "Classique académique", "Classic Academic"),
+                t("زجاج داكن", "Verre sombre", "Dark Glass"),
+                t("تقسيم بصري", "Visuel partagé", "Split Visual"),
+                t("بطاقات معلومات", "Cartes info", "Infographic Cards")
+            )
+            val themeKeys = listOf("classic", "dark", "split", "cards")
+            val graphicNames = listOf(
+                t("بدون رسم", "Sans graphique", "No graphic"),
+                t("خطوات عملية", "Étapes", "Process steps"),
+                t("مقارنة", "Comparaison", "Comparison cards"),
+                t("خط زمني", "Chronologie", "Timeline"),
+                t("أيقونات أكاديمية", "Icônes académiques", "Academic icons")
+            )
+            val graphicKeys = listOf("", "steps", "compare", "timeline", "icons")
+            val accentPresets = listOf(
+                "#FFD60A" to t("ذهبي", "Doré", "Gold"),
+                "#7688F8" to t("نيلي", "Indigo", "Indigo"),
+                "#EB8456" to t("مرجاني", "Corail", "Coral"),
+                "#34D399" to t("أخضر", "Vert", "Green"),
+                "#F87171" to t("أحمر", "Rouge", "Red"),
+                "#A78BFA" to t("بنفسجي", "Violet", "Violet")
+            )
+            val badgeOptions = listOf("🎓", "🏛️", "📚", "🔬", "💡", "⭐")
             GlassCard {
                 Txt(t("✏️ محرر الشريحة", "✏️ Éditeur", "✏️ Slide editor"), size = 16.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 ChipRow(styleNames, cur.style, { i -> setSlide(cur.copy(style = i)) })
                 Spacer(Modifier.height(8.dp))
                 AField(title, { v -> title = v; setSlide(cur.copy(title = v)) }, t("عنوان الشريحة", "Titre", "Slide title"))
+                if (sel == 0) {
+                    Spacer(Modifier.height(12.dp))
+                    Txt(t("بيانات الغلاف الكاملة", "Métadonnées de couverture", "Full cover metadata"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    AField(d.presentationTitle, { v -> state.update { copy(presentationTitle = v) } }, t("العنوان الرئيسي للعرض", "Titre principal", "Presentation main title"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.subtitle, { v -> setSlide(cur.copy(subtitle = v)) }, t("العنوان الفرعي", "Sous-titre", "Subtitle"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverUniversity, { v -> setSlide(cur.copy(coverUniversity = v)) }, t("الجامعة", "Université", "University"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverFaculty, { v -> setSlide(cur.copy(coverFaculty = v)) }, t("الكلية", "Faculté", "Faculty"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverDepartment, { v -> setSlide(cur.copy(coverDepartment = v)) }, t("التخصص / القسم", "Spécialité / Département", "Department / Specialty"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverStudent, { v -> setSlide(cur.copy(coverStudent = v)) }, t("اسم الطالب", "Nom de l'étudiant", "Student name"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverSupervisor, { v -> setSlide(cur.copy(coverSupervisor = v)) }, t("إشراف الأستاذ", "Encadré par", "Supervisor"))
+                    Spacer(Modifier.height(6.dp))
+                    AField(cur.coverYear, { v -> setSlide(cur.copy(coverYear = v)) }, t("السنة الجامعية (مثال: 2025/2026)", "Année universitaire (ex: 2025/2026)", "Academic year (e.g. 2025/2026)"))
+                    Spacer(Modifier.height(6.dp))
+                    Txt(t("الشعار الأكاديمي", "Emblème académique", "Academic badge"), size = 13.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    ChipRow(badgeOptions, badgeOptions.indexOf(cur.coverBadge).coerceAtLeast(0), { i -> setSlide(cur.copy(coverBadge = badgeOptions[i])) })
+                }
                 Spacer(Modifier.height(8.dp))
                 AField(bullets, { v -> bullets = v; setSlide(cur.copy(bullets = v.split("\n").filter { it.isNotBlank() })) },
                     t("النقاط (سطر لكل نقطة)", "Points (une ligne chacun)", "Bullets (one per line)"), singleLine = false, minLines = 3)
                 Spacer(Modifier.height(8.dp))
                 AField(cur.notes.joinToString("\n"), { v -> setSlide(cur.copy(notes = v.split("\n").filter { it.isNotBlank() })) },
                     t("ملاحظات المتحدث (سطر لكل ملاحظة)", "Notes du conférencier", "Speaker notes (one line …)"), singleLine = false, minLines = 2)
-                if (cur.style >= 2) {
+
+                // ── Design & Theme bar ──
+                Spacer(Modifier.height(12.dp))
+                Txt(t("🎨 التصميم والثيم", "🎨 Design et thème", "🎨 Design & theme"), size = 15.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                ChipRow(themeNames, themeKeys.indexOf(cur.theme).coerceAtLeast(0), { i -> setSlide(cur.copy(theme = themeKeys[i])) })
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    accentPresets.forEach { (hex, label) ->
+                        val selected = cur.accent.equals(hex, ignoreCase = true)
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(accentColorOf(hex))
+                                .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color(0xFF475569), CircleShape)
+                                .clickable { setSlide(cur.copy(accent = hex)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) Txt("✓", size = 14.sp, weight = FontWeight.ExtraBold, color = Color.Black)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Dim(accentPresets.firstOrNull { it.first.equals(cur.accent, ignoreCase = true) }?.second ?: "", size = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(t("حجم الخط", "Taille de police", "Font scale"), size = 13.sp, weight = FontWeight.Bold)
+                    listOf(16, 20, 24, 28).forEach { sz ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(if (sz == d.fontSize) GOLD else Color(0xFF1B2230))
+                                .border(1.dp, if (sz == d.fontSize) GOLD else Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                                .clickable { state.update { copy(fontSize = sz) } }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Txt("A $sz", size = 12.sp, weight = FontWeight.Bold, color = if (sz == d.fontSize) Color.Black else Color.White)
+                        }
+                    }
+                }
+
+                // ── Graphics / visuals picker + device image ──
+                Spacer(Modifier.height(12.dp))
+                Txt(t("🧩 الرسوم والعناصر البصرية", "🧩 Graphiques et visuels", "🧩 Graphics & visuals"), size = 15.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                ChipRow(graphicNames, graphicKeys.indexOf(cur.graphicKind).coerceAtLeast(0), { i -> setSlide(cur.copy(graphicKind = graphicKeys[i])) })
+                Spacer(Modifier.height(8.dp))
+                if (cur.imageUri.isNotBlank()) {
+                    SlideImageView(cur.imageUri, Modifier.fillMaxWidth(), 150)
                     Spacer(Modifier.height(8.dp))
-                    AField(data, { v ->
-                        data = v
-                        val (l, vals) = Util.parsePairs(v)
-                        setSlide(cur.copy(labels = l, values = vals))
-                    }, t("البيانات: تسمية: قيمة; تسمية: قيمة", "Données: libellé: valeur; ...", "Data: label: value; label: value"), singleLine = false, minLines = 2)
+                    AuroraButton(t("إزالة الصورة", "Supprimer l'image", "Remove image"), { setSlide(cur.copy(imageUri = "")) }, Modifier.fillMaxWidth(), Icons.Rounded.Delete, filled = false)
+                    Spacer(Modifier.height(8.dp))
+                }
+                AuroraButton(t("اختر صورة من الجهاز", "Choisir une image", "Pick an image from device"), { imagePicker.launch("image/*") }, Modifier.fillMaxWidth(), Icons.Rounded.Add, filled = false)
+
+                // ── Interactive visual table builder (replaces the raw label:value text field) ──
+                if (cur.style == 2 || cur.style == 4) {
+                    Spacer(Modifier.height(12.dp))
+                    Txt(t("🧮 منشئ الجدول التفاعلي", "🧮 Éditeur de tableau visuel", "🧮 Interactive table builder"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        headers.forEachIndexed { ci, h ->
+                            Box(Modifier.weight(1f)) {
+                                AField(h, { v -> syncTable(headers.mapIndexed { idx, old -> if (idx == ci) v else old }, rows) }, t("عمود ${ci + 1}", "Colonne ${ci + 1}", "Column ${ci + 1}"))
+                            }
+                            if (headers.size > 1) {
+                                IconBtn(Icons.Rounded.Delete, {
+                                    syncTable(
+                                        headers.filterIndexed { idx, _ -> idx != ci },
+                                        rows.map { row -> row.filterIndexed { idx, _ -> idx != ci } }
+                                    )
+                                }, c.bad, 36)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    rows.forEachIndexed { ri, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            row.forEachIndexed { ci, cell ->
+                                Box(Modifier.weight(1f)) {
+                                    AField(cell, { v ->
+                                        syncTable(headers, rows.mapIndexed { rIdx, rOld ->
+                                            if (rIdx == ri) rOld.mapIndexed { cIdx, cOld -> if (cIdx == ci) v else cOld } else rOld
+                                        })
+                                    }, t("خلية ${ri + 1}.${ci + 1}", "Cellule ${ri + 1}.${ci + 1}", "Cell ${ri + 1}.${ci + 1}"))
+                                }
+                            }
+                            if (row.size < headers.size) {
+                                repeat(headers.size - row.size) { Box(Modifier.weight(1f)) {} }
+                            }
+                            if (rows.size > 1) {
+                                IconBtn(Icons.Rounded.Delete, {
+                                    syncTable(headers, rows.filterIndexed { idx, _ -> idx != ri })
+                                }, c.bad, 36)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AuroraButton(t("+ عمود", "+ Colonne", "+ Column"), {
+                            syncTable(headers + "", rows.map { it + "" })
+                        }, Modifier.weight(1f), Icons.Rounded.Add, filled = false)
+                        AuroraButton(t("+ صف", "+ Ligne", "+ Row"), {
+                            syncTable(headers, rows + listOf(List(headers.size) { "" }))
+                        }, Modifier.weight(1f), Icons.Rounded.Add, filled = false)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Dim(t("تُزامَن الخلايا مباشرة مع بيانات الشريحة وتصدير HTML/PDF/PPTX.", "Les cellules se synchronisent avec les données et les exports HTML/PDF/PPTX.", "Cells sync directly with the slide data and HTML/PDF/PPTX exports."), size = 11.sp)
                 }
             }
         }
@@ -1079,14 +1478,25 @@ fun ExposeScreen(state: AppState) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AuroraButton(t("استيراد ملف", "Importer", "Import file"), { importLauncher.launch("*/*") }, Modifier.weight(1f), Icons.Rounded.FileOpen, filled = false)
                 AuroraButton(t("ولّد الشرائح", "Générer", "Generate"), {
-                    if (rawText.isBlank()) toast(ctx, msgNoText) else {
+                    if (rawText.isBlank()) toast(ctx, msgNoText) else if (state.isGeminiReady()) {
+                        exposeAiBusy = true
+                        editorScope.launch {
+                            val online = GeminiClient.slidesFromText(state.userGeminiApiKey, d.presentationTitle, rawText)
+                            exposeAiBusy = false
+                            val built = online ?: TextTools.buildSlides(d.presentationTitle, d.studentName, rawText)
+                            state.update { copy(slides = built) }
+                            sel = 0
+                            toast(ctx, msgBuilt)
+                        }
+                    } else {
                         val built = TextTools.buildSlides(d.presentationTitle, d.studentName, rawText)
                         state.update { copy(slides = built) }
                         sel = 0
                         toast(ctx, msgBuilt)
                     }
-                }, Modifier.weight(1f), Icons.Rounded.Check)
+                }, Modifier.weight(1f), Icons.Rounded.Check, enabled = !exposeAiBusy)
             }
+            if (exposeAiBusy) Dim(msgAiWorking, Modifier.padding(top = 8.dp), 12.sp)
         }
     }
 }
@@ -1268,6 +1678,9 @@ fun AcademiaScreen(state: AppState) {
                 var graded by remember { mutableStateOf(false) }
                 var flashcards by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
                 val msgEmpty = t("الصق نصاً أطول (عدة جمل) أولاً", "Collez un texte plus long", "Paste a longer text first")
+                val msgGenWorking = t("جارٍ التوليد عبر Gemini…", "Génération via Gemini…", "Generating via Gemini…")
+                val academiaScope = rememberCoroutineScope()
+                var aiBusy by remember { mutableStateOf(false) }
                 fun flashcardsFrom(raw: String): List<Pair<String, String>> {
                     val sents = com.udl.rafiqstudent.domain.TextTools.sentences(raw)
                     return sents.take(12).mapNotNull { s ->
@@ -1279,18 +1692,49 @@ fun AcademiaScreen(state: AppState) {
                     AField(text, { text = it }, t("الصق نص المحاضرة", "Collez le cours", "Paste lecture text"), singleLine = false, minLines = 6)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AuroraButton(t("لخّص", "Résumer", "Summarize"), {
-                            val s = TextTools.summarize(text, 5)
-                            if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
-                        }, Modifier.weight(1f), Icons.Rounded.Check)
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
+                                aiBusy = true
+                                academiaScope.launch {
+                                    val online = GeminiClient.summarize(state.userGeminiApiKey, text)
+                                    aiBusy = false
+                                    val s = online ?: TextTools.summarize(text, 5)
+                                    if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
+                                }
+                            } else {
+                                val s = TextTools.summarize(text, 5)
+                                if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
+                            }
+                        }, Modifier.weight(1f), Icons.Rounded.Check, enabled = !aiBusy)
                         AuroraButton(t("ولّد خرائط تكرار", "Flashcards", "Generate flashcards"), {
-                            val f = flashcardsFrom(text)
-                            if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
-                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false)
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
+                                aiBusy = true
+                                academiaScope.launch {
+                                    val online = GeminiClient.flashcards(state.userGeminiApiKey, text)
+                                    aiBusy = false
+                                    val f = online ?: flashcardsFrom(text)
+                                    if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
+                                }
+                            } else {
+                                val f = flashcardsFrom(text)
+                                if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
+                            }
+                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false, enabled = !aiBusy)
                         AuroraButton(t("ولّد 5 QCM", "5 QCM", "5 MCQs"), {
-                            val q = TextTools.generateQcm(text, 5)
-                            if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
-                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false)
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
+                                aiBusy = true
+                                academiaScope.launch {
+                                    val online = GeminiClient.generateQcm(state.userGeminiApiKey, text, 5)
+                                    aiBusy = false
+                                    val q = online ?: TextTools.generateQcm(text, 5)
+                                    if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
+                                }
+                            } else {
+                                val q = TextTools.generateQcm(text, 5)
+                                if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
+                            }
+                        }, Modifier.weight(1f), Icons.Rounded.Check, filled = false, enabled = !aiBusy)
                     }
+                    if (aiBusy) Dim(msgGenWorking, Modifier.padding(top = 8.dp), 12.sp)
                 }
                 if (summary.isNotEmpty()) {
                     GlassCard {

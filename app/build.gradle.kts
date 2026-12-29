@@ -3,8 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// (bisect) hardcoded placeholder key
-val geminiApiKey = ""
+// No API key is hardcoded in the APK: each user enters their own personal
+// Gemini key on-device (first-launch mode gate), stored privately in
+// SharedPreferences via AppState.userGeminiApiKey.
 
 android {
     namespace = "com.udl.rafiqstudent"
@@ -19,7 +20,6 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
     buildTypes {

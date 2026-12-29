@@ -83,7 +83,30 @@ data class Slide(
     val labels: List<String>,
     val values: List<Double>,
     val notes: List<String> = emptyList(),
-    val layoutType: String = "focus"
+    val layoutType: String = "focus",
+    // ── Rich visual slide editor fields (defaults keep old JSON / call sites valid) ──
+    /** Multi-column table headers (visual table builder). Empty = legacy 2-column labels/values table. */
+    val tableHeaders: List<String> = emptyList(),
+    /** Multi-column table body rows; each row's cells align with [tableHeaders]. */
+    val tableRows: List<List<String>> = emptyList(),
+    /** Picked slide image: absolute file path in app-private storage ("" = none). */
+    val imageUri: String = "",
+    /** Built-in diagram kind: "" | "steps" | "compare" | "timeline" | "icons". */
+    val graphicKind: String = "",
+    /** Design template: "classic" | "dark" | "split" | "cards". */
+    val theme: String = "classic",
+    /** Accent preset hex, e.g. "#FFD60A". */
+    val accent: String = "#FFD60A",
+    // ── Full cover / title-slide metadata (rendered on slide 0) ──
+    val subtitle: String = "",
+    val coverUniversity: String = "جامعة جيلالي ليابس - سيدي بلعباس",
+    val coverFaculty: String = "",
+    val coverDepartment: String = "",
+    val coverStudent: String = "",
+    val coverSupervisor: String = "",
+    val coverYear: String = "",
+    /** Academic badge/emblem selector value (emoji). */
+    val coverBadge: String = "🎓"
 )
 
 data class MarketItem(
@@ -303,6 +326,14 @@ data class AppData(
                 .put("labels", it.labels.jArr())
                 .put("values", JSONArray().also { a -> it.values.forEach { v -> a.put(v) } })
                 .put("notes", it.notes.jArr()).put("layoutType", it.layoutType)
+                .put("tableHeaders", it.tableHeaders.jArr())
+                .put("tableRows", JSONArray().also { rows -> it.tableRows.forEach { row -> rows.put(row.jArr()) } })
+                .put("imageUri", it.imageUri).put("graphicKind", it.graphicKind)
+                .put("theme", it.theme).put("accent", it.accent)
+                .put("subtitle", it.subtitle).put("coverUniversity", it.coverUniversity)
+                .put("coverFaculty", it.coverFaculty).put("coverDepartment", it.coverDepartment)
+                .put("coverStudent", it.coverStudent).put("coverSupervisor", it.coverSupervisor)
+                .put("coverYear", it.coverYear).put("coverBadge", it.coverBadge)
         })
     }
 
@@ -381,7 +412,21 @@ data class AppData(
                         it.optJSONArray("labels")?.strings() ?: emptyList(),
                         it.optJSONArray("values")?.let { a -> (0 until a.length()).map { i -> a.getDouble(i) } } ?: emptyList(),
                         it.optJSONArray("notes")?.strings() ?: emptyList(),
-                        it.optString("layoutType", "focus")
+                        it.optString("layoutType", "focus"),
+                        it.optJSONArray("tableHeaders")?.strings() ?: emptyList(),
+                        it.optJSONArray("tableRows")?.let { rows -> (0 until rows.length()).map { ri -> rows.optJSONArray(ri)?.strings() ?: emptyList() } } ?: emptyList(),
+                        it.optString("imageUri", ""),
+                        it.optString("graphicKind", ""),
+                        it.optString("theme", "classic"),
+                        it.optString("accent", "#FFD60A"),
+                        it.optString("subtitle", ""),
+                        it.optString("coverUniversity", "جامعة جيلالي ليابس - سيدي بلعباس"),
+                        it.optString("coverFaculty", ""),
+                        it.optString("coverDepartment", ""),
+                        it.optString("coverStudent", ""),
+                        it.optString("coverSupervisor", ""),
+                        it.optString("coverYear", ""),
+                        it.optString("coverBadge", "🎓")
                     )
                 }?.ifEmpty { null } ?: d.slides,
                 fontSize = o.optInt("fontSize", 20),
@@ -457,6 +502,71 @@ class AppState(private val ctx: Context) {
      */
     var hasPendingSync: Boolean by mutableStateOf(prefs().getBoolean("pending_sync", false))
         private set
+
+    /**
+     * First-launch mode gate: false until the user picks Offline or Online
+     * (with their personal Gemini key) on the startup selector. Persisted in
+     * the same private prefs file as [STATE_KEY]; the prefs file is excluded
+     * from Android backup (see res/xml/backup_rules.xml), so the mode choice
+     * and the API key stay on this device only.
+     */
+    var hasConfiguredMode: Boolean by mutableStateOf(prefs().getBoolean("hasConfiguredMode", false))
+        private set
+
+    /** True when the user chose Smart Online (Gemini) mode; false = fully offline. */
+    var isOnlineMode: Boolean by mutableStateOf(prefs().getBoolean("isOnlineMode", false))
+        private set
+
+    /**
+     * The user's OWN Gemini API key, entered on-device and stored only in
+     * private SharedPreferences (never in the [AppData] JSON document, never
+     * in backups/exports, never hardcoded in the APK).
+     */
+    var userGeminiApiKey: String by mutableStateOf(prefs().getString("userGeminiApiKey", "") ?: "")
+        private set
+
+    /** Enter Offline mode immediately: no network, deterministic local engines only. */
+    fun setOfflineMode() {
+        isOnlineMode = false
+        hasConfiguredMode = true
+        prefs().edit()
+            .putBoolean("isOnlineMode", false)
+            .putBoolean("hasConfiguredMode", true)
+            .apply()
+    }
+
+    /**
+     * Enter Smart Online mode with the user's personal key.
+     * @return false (and changes nothing) when [apiKey] is blank.
+     */
+    fun setOnlineMode(apiKey: String): Boolean {
+        val key = apiKey.trim()
+        if (key.isEmpty()) return false
+        userGeminiApiKey = key
+        isOnlineMode = true
+        hasConfiguredMode = true
+        prefs().edit()
+            .putString("userGeminiApiKey", key)
+            .putBoolean("isOnlineMode", true)
+            .putBoolean("hasConfiguredMode", true)
+            .apply()
+        return true
+    }
+
+    /** Remove the personal key and fall back to Offline mode (gate stays configured). */
+    fun clearGeminiApiKey() {
+        userGeminiApiKey = ""
+        isOnlineMode = false
+        hasConfiguredMode = true
+        prefs().edit()
+            .putString("userGeminiApiKey", "")
+            .putBoolean("isOnlineMode", false)
+            .putBoolean("hasConfiguredMode", true)
+            .apply()
+    }
+
+    /** True only when Online mode is on AND a personal key is stored. */
+    fun isGeminiReady(): Boolean = isOnlineMode && userGeminiApiKey.isNotBlank()
 
     private fun prefs() = ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
 
