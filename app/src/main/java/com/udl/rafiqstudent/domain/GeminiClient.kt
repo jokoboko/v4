@@ -216,18 +216,18 @@ object GeminiClient {
         MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
 
-    private fun cacheKeyFor(providerId: String, key: String, prompt: String): String {
+    internal fun cacheKeyFor(providerId: String, key: String, prompt: String): String {
         val keyFp = sha256Hex(key).substring(0, 12)
         return CACHE_KEY_PREFIX + sha256Hex(providerId + "|" + keyFp + "|" + prompt).substring(0, 40)
     }
 
-    private fun cacheGet(cacheKey: String): String? {
+    internal fun cacheGet(cacheKey: String): String? {
         val prefs = cachePrefs ?: return null
         val stored = try { prefs.getString(cacheKey, null) } catch (_: Exception) { null } ?: return null
         return stored.substringAfter("\n").ifBlank { null }
     }
 
-    private fun cachePut(cacheKey: String, text: String) {
+    internal fun cachePut(cacheKey: String, text: String) {
         val prefs = cachePrefs ?: return
         if (text.length > CACHE_MAX_CHARS) return
         try {

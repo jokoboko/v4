@@ -85,11 +85,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,7 +147,16 @@ private val DOCK_PAGE_1 = listOf(Dest.HOME, Dest.INVENTOR, Dest.ACADEMIA, Dest.I
 private val DOCK_PAGE_2 = listOf(Dest.PITCH, Dest.EXPOSE, Dest.MARKET, Dest.LOGISTICS)
 private val DOCK_PAGES = listOf(DOCK_PAGE_1, DOCK_PAGE_2)
 
-private fun destPage(dest: Dest): Int = if (dest in DOCK_PAGE_1) 0 else 1
+internal fun destPage(dest: Dest): Int = if (dest in DOCK_PAGE_1) 0 else 1
+
+/**
+ * Glass-lens target offset for [selIndex] within its dock page: a plain
+ * multiple of the tab width. Alignment.TopStart + Modifier.offset are
+ * layout-direction aware, so this one formula is correct in LTR & RTL.
+ * A negative index (dest lives on the other page) parks the lens at 0.
+ */
+internal fun dockLensTargetDp(selIndex: Int, itemWidth: Dp): Dp =
+    if (selIndex < 0) 0.dp else itemWidth * selIndex
 
 private val GOLD = Color(0xFFF59E0B)
 private val VIOLET = Color(0xFF818CF8)
@@ -392,7 +405,7 @@ fun RafiqApp(state: AppState) {
                             // is a plain multiple of the tab width. Manually
                             // inverting for RTL double-counts the direction and
                             // lands the lens one tab off in Arabic.
-                            val lensTarget = if (selIndex < 0) 0.dp else itemWidth * selIndex
+                            val lensTarget = dockLensTargetDp(selIndex, itemWidth)
                             // Spring travel: slight overshoot past the target
                             // end, then it settles back — the gel lens feel.
                             val lensOffset by animateDpAsState(
@@ -442,6 +455,7 @@ fun RafiqApp(state: AppState) {
                                     val sel = d == dest
                                     Column(
                                         Modifier.weight(1f).fillMaxHeight()
+                                            .semantics { selected = sel }
                                             .clickable {
                                                 if (d == dest && inWorkspace) inWorkspace = false
                                                 else dest = d.also { inWorkspace = false }
@@ -475,6 +489,7 @@ fun RafiqApp(state: AppState) {
                     repeat(DOCK_PAGES.size) { idx ->
                         Box(
                             Modifier
+                                .testTag("dockPage$idx")
                                 .padding(horizontal = 4.dp)
                                 .size(10.dp)
                                 .clip(CircleShape)
@@ -847,7 +862,8 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: (
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (state.isOnlineMode) Icons.Rounded.Cloud else Icons.Rounded.CloudOff, null,
+                    if (state.isOnlineMode) Icons.Rounded.Cloud else Icons.Rounded.CloudOff,
+                    t("إعدادات الوضع والمفتاح", "Paramètres du mode et de la clé", "Mode & key settings"),
                     tint = if (state.isOnlineMode) c.good else c.textDim, modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(5.dp))

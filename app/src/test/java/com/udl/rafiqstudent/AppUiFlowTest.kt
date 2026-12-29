@@ -1,0 +1,158 @@
+package com.udl.rafiqstudent
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import com.udl.rafiqstudent.data.AppState
+import com.udl.rafiqstudent.data.UdlDataset
+import com.udl.rafiqstudent.domain.GeminiClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Robolectric Compose UI tests: first-launch mode gate, the 8-server
+ * selector dialog (endpoint badge switching), the manual-specialty
+ * competence test, and RTL dock tab synchronization.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class AppUiFlowTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var state: AppState
+
+    @Before
+    fun setUp() {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        ctx.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        GeminiClient.initCache(ctx)
+        state = AppState(ctx)
+    }
+
+    /** Taps the clickable container that owns a node with [text]. */
+    private fun tapNodeWithText(text: String) {
+        composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(text))).performClick()
+        composeRule.waitForIdle()
+    }
+
+    /** Passes the first-launch gate in Offline mode and lands on the workspace. */
+    private fun enterWorkspaceOffline() {
+        composeRule.setContent { RafiqApp(state) }
+        tapNodeWithText("ابدأ أوفلاين")
+    }
+
+    @Test
+    fun firstLaunch_modeGateShown_thenOfflineEntersWorkspace() {
+        composeRule.setContent { RafiqApp(state) }
+        assertFalse(state.hasConfiguredMode)
+        composeRule.onNodeWithText("اختر وضع تشغيل التطبيق").assertExists()
+        tapNodeWithText("ابدأ أوفلاين")
+        assertTrue(state.hasConfiguredMode)
+        assertFalse(state.isOnlineMode)
+        composeRule.onNodeWithText("اختر وضع تشغيل التطبيق").assertDoesNotExist()
+        composeRule.onNodeWithText("الرئيسية").assertExists()
+    }
+
+    @Test
+    fun providerSelector_changingChipUpdatesEndpointBadge() {
+        enterWorkspaceOffline()
+        // Open the mode/key sheet from the top-bar cloud button.
+        composeRule.onNodeWithContentDescription("إعدادات الوضع والمفتاح").performClick()
+        composeRule.waitForIdle()
+
+        fun tapChip(label: String) {
+            composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(label)))
+                .performScrollTo().performClick()
+            composeRule.waitForIdle()
+        }
+
+        tapChip("Groq")
+        assertEquals("GROQ", state.selectedApiProvider)
+        composeRule.onNodeWithText("api.groq.com", substring = true).assertExists()
+
+        tapChip("Cerebras")
+        assertEquals("CEREBRAS", state.selectedApiProvider)
+        composeRule.onNodeWithText("api.cerebras.ai", substring = true).assertExists()
+
+        tapChip("GitHub")
+        assertEquals("GITHUB", state.selectedApiProvider)
+        composeRule.onNodeWithText("models.inference.ai.azure.com", substring = true).assertExists()
+
+        tapChip("Gemini")
+        assertEquals("GEMINI", state.selectedApiProvider)
+        composeRule.onNodeWithText("generativelanguage.googleapis.com", substring = true).assertExists()
+    }
+
+    @Test
+    fun competenceTest_manualSpecialty_enablesStartWithoutPresetChips() {
+        enterWorkspaceOffline()
+        tapNodeWithText("التربصات")
+        composeRule.onNodeWithText("التربصات والكفاءات").assertExists()
+        tapNodeWithText("ابدأ • Start")
+        tapNodeWithText("اختبار الكفاءة")
+
+        // Manual free-text specialty field; no preset suggestion chips.
+        composeRule.onNodeWithTag("specialtyField").assertExists()
+        for (track in UdlDataset.trackNames) {
+            val legacyChip = track.first.substringBefore("(").trim()
+            if (legacyChip.length > 3) {
+                composeRule.onAllNodesWithText(legacyChip).assertCountEquals(0)
+            }
+        }
+
+        composeRule.onNodeWithTag("startCompetenceBtn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("specialtyField").performTextReplacement("إدارة الموارد البشرية")
+        composeRule.onNodeWithTag("startCompetenceBtn").assertIsEnabled()
+    }
+
+    @Test
+    fun rtlDockTabs_activeTabAndOverviewStayInSync() {
+        enterWorkspaceOffline()
+        assertEquals("ar", state.data.lang) // Arabic default => RTL layout direction
+
+        tapNodeWithText("الأكاديميا")
+        composeRule.onNodeWithText("الأكاديميا").onParent().assertIsSelected()
+        composeRule.onNodeWithText("الحقيبة الأكاديمية").assertExists()
+
+        // Reach dock page 2 via its pagination dot, then navigate in RTL.
+        composeRule.onNodeWithTag("dockPage1").performClick()
+        composeRule.waitForIdle()
+
+        tapNodeWithText("مُعرِض")
+        composeRule.onNodeWithText("مُعرِض").onParent().assertIsSelected()
+        composeRule.onNodeWithText("مُعرِض — صانع العروض").assertExists()
+
+        tapNodeWithText("السوق")
+        composeRule.onNodeWithText("السوق").onParent().assertIsSelected()
+        composeRule.onNodeWithText("السوق والمحفظة الرقمية").assertExists()
+    }
+}

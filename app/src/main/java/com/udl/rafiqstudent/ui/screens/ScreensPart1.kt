@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -782,7 +783,7 @@ fun InternshipScreen(state: AppState, onOpenModeSettings: () -> Unit = {}) {
                     GlassCard {
                         Txt(t("اختبار الكفاءة — تخصصك أنت من يحدده", "Test de compétence — votre spécialité", "Competence test — your specialty"), size = 16.sp, weight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
-                        AField(specialty, { specialty = it }, t("اكتب تخصصك أو الدور الوظيفي المستهدف (مثال: إدارة الموارد البشرية)", "Écrivez votre spécialité ou le poste visé (ex. RH)", "Type your specialty or target job role (e.g. Human Resources)"), singleLine = false, minLines = 2)
+                        AField(specialty, { specialty = it }, t("اكتب تخصصك أو الدور الوظيفي المستهدف (مثال: إدارة الموارد البشرية)", "Écrivez votre spécialité ou le poste visé (ex. RH)", "Type your specialty or target job role (e.g. Human Resources)"), modifier = Modifier.testTag("specialtyField"), singleLine = false, minLines = 2)
                         Spacer(Modifier.height(8.dp))
                         if (!state.isOnlineMode) {
                             Box(
@@ -804,7 +805,7 @@ fun InternshipScreen(state: AppState, onOpenModeSettings: () -> Unit = {}) {
                             if (loading) {
                                 AiLoadingRow(msgGenerating, Modifier.padding(bottom = 8.dp))
                             } else {
-                                AuroraButton(t("بدء الاختبار", "Commencer le test", "Start test"), { fetchNext() }, Modifier.fillMaxWidth(), Icons.Rounded.Timer, enabled = specialty.isNotBlank())
+                                AuroraButton(t("بدء الاختبار", "Commencer le test", "Start test"), { fetchNext() }, Modifier.fillMaxWidth().testTag("startCompetenceBtn"), Icons.Rounded.Timer, enabled = specialty.isNotBlank())
                             }
                         }
                         aiError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }

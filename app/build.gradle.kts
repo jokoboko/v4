@@ -49,6 +49,11 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Robolectric (JVM UI tests) needs the merged resources + manifest.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -65,6 +70,8 @@ dependencies {
 
     val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)
+    testImplementation(composeBom)
+    debugImplementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
@@ -79,4 +86,11 @@ dependencies {
 
     // QR Code encoder (pure Java, no network needed at runtime)
     implementation("com.google.zxing:core:3.5.3")
+
+    // ── JVM unit + Robolectric Compose UI tests ──
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
