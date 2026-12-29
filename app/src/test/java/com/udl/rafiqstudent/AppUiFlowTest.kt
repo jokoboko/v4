@@ -11,6 +11,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -149,7 +151,17 @@ class AppUiFlowTest {
             }
         }
 
-        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsNotEnabled()
+        // TEMP PROBE (one CI cycle): why is the start button enabled with a blank specialty?
+        val btnCfg = composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true)
+            .fetchSemanticsNode().config
+        val fieldNow = try {
+            composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText].text
+        } catch (e: Exception) { "<err>" }
+        throw AssertionError(
+            "btnProbe dSpec='${state.data.specialty}' field='$fieldNow' " +
+            "onClick=${btnCfg.contains(SemanticsActions.OnClick)} disabled=${btnCfg.contains(SemanticsProperties.Disabled)}"
+        )
         composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true)
             .performTextReplacement("إدارة الموارد البشرية")
         composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsEnabled()
