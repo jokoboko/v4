@@ -39,7 +39,8 @@ jobs:
         if: ${{ steps.test.outcome == 'failure' }}
         run: |
           set +e
-          echo "::error::SUMMARY $(grep -E 'FAILED' test.log | grep -v '> Task' | head -n 6 | tr '\n' ';' | cut -c1-260)"
+          echo "::error::SUMMARY $(grep -E 'FAILED' test.log | grep -v '> Task' | head -n 6 | tr '\n' ';' | cut -c1-240)"
+          echo "::error::ERRS $(grep -E '^e: ' test.log | head -n 3 | tr '\n' ';' | cut -c1-320)"
           for x in app/build/test-results/testDebugUnitTest/*.xml; do
             grep -oE '<(failure|error) message="[^"]{0,240}' "$x" | head -n 4 | while IFS= read -r l; do echo "::error::MSG $l"; done
           done
