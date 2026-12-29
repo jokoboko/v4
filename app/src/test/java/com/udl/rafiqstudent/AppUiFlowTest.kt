@@ -64,8 +64,12 @@ class AppUiFlowTest {
             .fetchSemanticsNodes().size
         if (clickables != 1) {
             val allText = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
-            val rootKids = try { composeRule.onRoot().fetchSemanticsNode().children.size } catch (e: Exception) { -1 }
-            throw AssertionError("tapProbe text='$text' clickables=$clickables textNodes=$allText rootKids=$rootKids")
+            val mergedAnc = composeRule.onAllNodes(hasAnyDescendant(hasText(text))).fetchSemanticsNodes().size
+            val unmergedClick = composeRule.onAllNodes(
+                hasClickAction() and hasAnyDescendant(hasText(text)), useUnmergedTree = true
+            ).fetchSemanticsNodes().size
+            val totalClick = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
+            throw AssertionError("tapProbe text='$text' clickables=$clickables mergedAnc=$mergedAnc unmergedClick=$unmergedClick totalClick=$totalClick textNodes=$allText")
         }
         composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(text))).performClick()
         composeRule.waitForIdle()
