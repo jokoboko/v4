@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // No API key is hardcoded in the APK: each user enters their own personal
@@ -9,7 +10,8 @@ plugins {
 
 android {
     namespace = "com.udl.rafiqstudent"
-    compileSdk = 34
+    // Haze 1.5.2 is compiled against SDK 35; targetSdk stays 34 to keep runtime behaviour.
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.udl.rafiqstudent"
@@ -36,17 +38,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {
@@ -63,7 +63,7 @@ dependencies {
     // Coroutines for the Gemini API client (network on Dispatchers.IO)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+    val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -71,6 +71,11 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Liquid Glass backdrop blur (real-time): dock, header pills, sheets.
+    // Haze falls back to a translucent scrim below API 32; we additionally
+    // gate the effect to API 33+ and draw a translucent surface below it.
+    implementation("dev.chrisbanes.haze:haze:1.5.2")
 
     // QR Code encoder (pure Java, no network needed at runtime)
     implementation("com.google.zxing:core:3.5.3")

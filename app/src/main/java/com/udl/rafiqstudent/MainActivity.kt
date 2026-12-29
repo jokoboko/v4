@@ -3,12 +3,16 @@ package com.udl.rafiqstudent
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +34,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,6 +69,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,12 +84,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -111,7 +121,12 @@ import com.udl.rafiqstudent.ui.theme.GlassCard
 import com.udl.rafiqstudent.ui.theme.AuroraButton
 import com.udl.rafiqstudent.ui.theme.t
 import com.udl.rafiqstudent.ui.theme.toast
-
+import com.udl.rafiqstudent.ui.theme.LocalHazeState
+import com.udl.rafiqstudent.ui.theme.liquidGlass
+import com.udl.rafiqstudent.ui.theme.specularTopEdge
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlin.math.abs
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -251,6 +266,10 @@ fun RafiqApp(state: AppState) {
         var showModeSheet by remember { mutableStateOf(false) }
         val pager = rememberPagerState(pageCount = { DOCK_PAGES.size }, initialPage = 0)
         val coroutineScope = rememberCoroutineScope()
+        val hazeState = remember { HazeState() }
+        // Live backdrop blur is used on Android 13+ (API 33). Below that the
+        // liquid-glass surfaces fall back to clean translucent fills.
+        val blurState = if (Build.VERSION.SDK_INT >= 33) hazeState else null
 
         val view = LocalView.current
         SideEffect {
@@ -277,6 +296,7 @@ fun RafiqApp(state: AppState) {
 
         val info = branchInfo(dest)
 
+        CompositionLocalProvider(LocalHazeState provides blurState) {
         AuroraBackground {
             if (!state.hasConfiguredMode) {
                 ModeGateScreen(state)
@@ -288,7 +308,9 @@ fun RafiqApp(state: AppState) {
                 Box(Modifier.fillMaxWidth().height(if (inWorkspace) 46.dp else 0.dp).padding(horizontal = 16.dp, vertical = 4.dp)) {
                     if (inWorkspace) {
                         Row(Modifier.clip(RoundedCornerShape(50))
-                            .background(c.card.copy(alpha = 0.72f))
+                            .liquidGlass(blurState, RoundedCornerShape(50), tint = c.card.copy(alpha = 0.45f), fallback = c.card.copy(alpha = 0.78f), blurRadius = 12.dp)
+                            .background(c.card.copy(alpha = 0.55f))
+                            .specularTopEdge(Color.White.copy(alpha = if (c.dark) 0.35f else 0.7f), Color.White.copy(alpha = 0.12f))
                             .border(1.dp, c.border, RoundedCornerShape(50))
                             .clickable { inWorkspace = false }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -300,7 +322,7 @@ fun RafiqApp(state: AppState) {
                     }
                 }
 
-                Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (blurState != null) Modifier.hazeSource(blurState) else Modifier).imePadding()) {
                     AnimatedContent(
                         targetState = "$dest/$inWorkspace",
                         transitionSpec = { fadeIn(tween(230)) togetherWith fadeOut(tween(160)) },
@@ -325,47 +347,114 @@ fun RafiqApp(state: AppState) {
                 }
             }
 
-            // ── Two-page swipeable frosted dock + live pagination dots ──
+            // ── Two-page swipeable liquid-glass dock + traveling lens ──
+            // The dock shell is a frosted glass surface blurring the screen
+            // layer behind it (Haze on API 33+, translucent below). The
+            // active tab is a clear glass lens that springs between items,
+            // stretching thinner the farther it still has to travel.
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()) {
                 Box(
                     Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 12.dp)
                         .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x55000000), spotColor = Color(0x55000000))
-                        .clip(RoundedCornerShape(22.dp))
+                        .liquidGlass(
+                            blurState, RoundedCornerShape(22.dp),
+                            tint = if (c.dark) Color(0xFF111827).copy(alpha = 0.32f) else Color.White.copy(alpha = 0.38f),
+                            fallback = if (c.dark) Color(0xFF16233C).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.84f),
+                            blurRadius = 18.dp
+                        )
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    if (c.dark) Color(0xFF16233C) else Color.White,
-                                    if (c.dark) Color(0xFF0F172A) else Color(0xFFF1F5F9)
+                                    if (c.dark) Color(0xFF16233C).copy(alpha = 0.58f) else Color.White.copy(alpha = 0.64f),
+                                    if (c.dark) Color(0xFF0F172A).copy(alpha = 0.50f) else Color(0xFFF1F5F9).copy(alpha = 0.56f)
                                 )
                             )
                         )
-                        .border(1.dp, c.border, RoundedCornerShape(22.dp))
+                        .specularTopEdge(
+                            bright = Color.White.copy(alpha = if (c.dark) 0.38f else 0.75f),
+                            sheen = Color.White.copy(alpha = if (c.dark) 0.10f else 0.30f)
+                        )
+                        .border(1.dp, if (c.dark) Color.White.copy(alpha = 0.16f) else c.border, RoundedCornerShape(22.dp))
                 ) {
                     HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                        Row(Modifier.fillMaxSize()) {
-                            DOCK_PAGES[page].forEach { d ->
-                                val bi = branchInfo(d)
-                                val sel = d == dest
-                                Column(
-                                    Modifier.weight(1f).fillMaxHeight()
-                                        .clickable {
-                                            if (d == dest && inWorkspace) inWorkspace = false
-                                            else dest = d.also { inWorkspace = false }
-                                            coroutineScope.launch { pager.animateScrollToPage(destPage(dest)) }
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-                                ) {
-                                    SquircleIcon(bi.icon, size = 30.dp, active = sel, glow = bi.glow)
-                                    Text(
-                                        bi.dockLabel,
-                                        fontSize = 9.sp,
-                                        maxLines = 1,
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (sel) Color.White else c.textDim,
-                                        modifier = Modifier.padding(top = 3.dp)
-                                    )
+                        val items = DOCK_PAGES[page]
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val itemWidth = maxWidth / items.size
+                            val selIndex = items.indexOf(dest)
+                            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                            val lensTarget = when {
+                                selIndex < 0 -> 0.dp
+                                rtl -> maxWidth - itemWidth * (selIndex + 1)
+                                else -> itemWidth * selIndex
+                            }
+                            // Spring travel: slight overshoot past the target
+                            // end, then it settles back — the gel lens feel.
+                            val lensOffset by animateDpAsState(
+                                targetValue = lensTarget,
+                                animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
+                                label = "dockLensOffset"
+                            )
+                            // Longer + thinner while far from its target.
+                            val remaining = abs((lensTarget - lensOffset) / itemWidth)
+                            val stretch = (1f + remaining * 0.35f).coerceAtMost(1.3f)
+                            val lensWidth = itemWidth * stretch
+                            val lensHeight = (54.dp / (1f + (stretch - 1f) * 0.7f)).coerceAtLeast(42.dp)
+                            if (selIndex >= 0) {
+                                val glow = branchInfo(items[selIndex]).glow
+                                val lensShape = RoundedCornerShape(18.dp)
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset { IntOffset(lensOffset.roundToPx(), ((66.dp - lensHeight) / 2f).roundToPx()) }
+                                        .width(lensWidth)
+                                        .height(lensHeight)
+                                        .shadow(10.dp, lensShape, ambientColor = glow.copy(alpha = 0.45f), spotColor = glow.copy(alpha = 0.35f))
+                                        .liquidGlass(
+                                            blurState, lensShape,
+                                            tint = Color.White.copy(alpha = if (c.dark) 0.10f else 0.32f),
+                                            fallback = Color.White.copy(alpha = if (c.dark) 0.14f else 0.50f),
+                                            blurRadius = 10.dp
+                                        )
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (c.dark) 0.26f else 0.55f),
+                                                    glow.copy(alpha = if (c.dark) 0.20f else 0.16f)
+                                                )
+                                            )
+                                        )
+                                        .specularTopEdge(
+                                            bright = Color.White.copy(alpha = if (c.dark) 0.55f else 0.9f),
+                                            sheen = Color.White.copy(alpha = if (c.dark) 0.20f else 0.45f)
+                                        )
+                                        .border(1.dp, Color.White.copy(alpha = if (c.dark) 0.40f else 0.75f), lensShape)
+                                )
+                            }
+                            Row(Modifier.fillMaxSize()) {
+                                items.forEach { d ->
+                                    val bi = branchInfo(d)
+                                    val sel = d == dest
+                                    Column(
+                                        Modifier.weight(1f).fillMaxHeight()
+                                            .clickable {
+                                                if (d == dest && inWorkspace) inWorkspace = false
+                                                else dest = d.also { inWorkspace = false }
+                                                coroutineScope.launch { pager.animateScrollToPage(destPage(dest)) }
+                                            },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        SquircleIcon(bi.icon, size = 30.dp, active = sel, glow = bi.glow)
+                                        Text(
+                                            bi.dockLabel,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (sel) (if (c.dark) Color.White else c.text) else c.textDim,
+                                            modifier = Modifier.padding(top = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -374,17 +463,17 @@ fun RafiqApp(state: AppState) {
                 // Live pagination dots (2)
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(DOCK_PAGES.size) { i ->
+                    repeat(DOCK_PAGES.size) { idx ->
                         Box(
                             Modifier
                                 .padding(horizontal = 4.dp)
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(if (pager.currentPage == i) c.coral else c.border)
-                                .clickable { coroutineScope.launch { pager.animateScrollToPage(i) } }
+                                .background(if (pager.currentPage == idx) c.coral else c.border)
+                                .clickable { coroutineScope.launch { pager.animateScrollToPage(idx) } }
                         )
                     }
                 }
@@ -406,6 +495,7 @@ fun RafiqApp(state: AppState) {
             if (showAi) AiAdvisorSheet(state, dest) { showAi = false }
             }
             if (showModeSheet) ModeSettingsSheet(state) { showModeSheet = false }
+        }
         }
     }
 }
@@ -445,10 +535,23 @@ private fun ModeSettingsSheet(state: AppState, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (c.dark) Color(0xFF0F172A) else c.card
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = if (c.dark) Color(0xFF0F172A).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.88f),
+        contentColor = c.text,
+        scrimColor = Color.Black.copy(alpha = if (c.dark) 0.42f else 0.30f),
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 10.dp).size(width = 36.dp, height = 5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = if (c.dark) 0.35f else 0.55f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+            )
+        }
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
+            Modifier.fillMaxWidth()
+                .specularTopEdge(Color.White.copy(alpha = if (c.dark) 0.30f else 0.65f), Color.White.copy(alpha = if (c.dark) 0.08f else 0.25f))
+                .verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Txt(
@@ -546,7 +649,7 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
 @Composable
 private fun OverviewCard(info: BranchInfo, onStart: () -> Unit) {
     val c = LocalAurora.current
-    GlassCard(padding = 22.dp) {
+    GlassCard(padding = 22.dp, clear = true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SquircleIcon(info.icon, size = 62.dp, active = true, glow = info.glow)
             Spacer(Modifier.width(14.dp))
@@ -572,6 +675,7 @@ private fun OverviewCard(info: BranchInfo, onStart: () -> Unit) {
 private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: () -> Unit = {}) {
     val d = state.data
     val c = LocalAurora.current
+    val blurState = LocalHazeState.current
     var roleMenu by remember { mutableStateOf(false) }
 
     Row(
@@ -586,8 +690,11 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: (
         // Role switcher (RBAC)
         Box {
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(c.indigo.copy(alpha = 0.18f))
+                Modifier.clip(RoundedCornerShape(50))
+                    .liquidGlass(blurState, RoundedCornerShape(50), tint = c.indigo.copy(alpha = 0.18f), fallback = c.indigo.copy(alpha = 0.30f), blurRadius = 10.dp)
+                    .background(c.indigo.copy(alpha = 0.18f))
                     .border(1.dp, c.indigo.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    .specularTopEdge(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))
                     .clickable { roleMenu = true }.padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -612,8 +719,11 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: (
 
         // Language switcher AR → FR → EN
         Box(
-            Modifier.clip(CircleShape).background(c.coral.copy(alpha = 0.2f))
+            Modifier.clip(CircleShape)
+                .liquidGlass(blurState, CircleShape, tint = c.coral.copy(alpha = 0.20f), fallback = c.coral.copy(alpha = 0.32f), blurRadius = 10.dp)
+                .background(c.coral.copy(alpha = 0.2f))
                 .border(1.dp, c.coral.copy(alpha = 0.6f), CircleShape)
+                .specularTopEdge(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.12f))
                 .clickable {
                     val next = AppLang.values()[(lang.ordinal + 1) % AppLang.values().size]
                     state.update { copy(lang = next.code) }
@@ -629,8 +739,15 @@ private fun TopBar(state: AppState, lang: AppLang, role: AppRole, onModeClick: (
         // Mode & personal API key (Online cloud / Offline cloud-off)
         Box(
             Modifier.clip(RoundedCornerShape(50))
+                .liquidGlass(
+                    blurState, RoundedCornerShape(50),
+                    tint = if (state.isOnlineMode) c.good.copy(alpha = 0.18f) else c.border.copy(alpha = 0.35f),
+                    fallback = if (state.isOnlineMode) c.good.copy(alpha = 0.30f) else c.card.copy(alpha = 0.70f),
+                    blurRadius = 10.dp
+                )
                 .background(if (state.isOnlineMode) c.good.copy(alpha = 0.18f) else c.border.copy(alpha = 0.35f))
                 .border(1.dp, if (state.isOnlineMode) c.good.copy(alpha = 0.55f) else c.border, RoundedCornerShape(50))
+                .specularTopEdge(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))
                 .clickable { onModeClick() }.padding(horizontal = 9.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center
         ) {

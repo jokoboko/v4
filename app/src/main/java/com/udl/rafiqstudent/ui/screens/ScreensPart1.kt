@@ -18,6 +18,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,6 +133,7 @@ import com.udl.rafiqstudent.ui.theme.ProgressBar
 import com.udl.rafiqstudent.ui.theme.RadarChart
 import com.udl.rafiqstudent.ui.theme.RoleNote
 import com.udl.rafiqstudent.ui.theme.ScreenHeader
+import com.udl.rafiqstudent.ui.theme.springPress
 import com.udl.rafiqstudent.ui.theme.SectionTitle
 import com.udl.rafiqstudent.ui.theme.StatTile
 import com.udl.rafiqstudent.ui.theme.Txt
@@ -169,8 +171,12 @@ fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun IconBtn(icon: ImageVector, onClick: () -> Unit, tint: Color = LocalAurora.current.text, size: Int = 38) {
     val c = LocalAurora.current
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(c.border.copy(alpha = 0.5f)).clickable(onClick = onClick),
+        Modifier.size(size.dp)
+            .then(Modifier.springPress(interactionSource, pressedScale = 0.88f))
+            .clip(CircleShape).background(c.border.copy(alpha = 0.5f))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size((size * 0.5f).dp))

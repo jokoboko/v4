@@ -93,6 +93,7 @@ import com.udl.rafiqstudent.ui.theme.Pill
 import com.udl.rafiqstudent.ui.theme.ProgressBar
 import com.udl.rafiqstudent.ui.theme.RoleNote
 import com.udl.rafiqstudent.ui.theme.ScreenHeader
+import com.udl.rafiqstudent.ui.theme.specularTopEdge
 import com.udl.rafiqstudent.ui.theme.SectionTitle
 import com.udl.rafiqstudent.ui.theme.Txt
 import com.udl.rafiqstudent.ui.theme.copyToClipboard
@@ -1125,9 +1126,24 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (c.dark) androidx.compose.ui.graphics.Color(0xFF0F172A) else c.card
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = if (c.dark) androidx.compose.ui.graphics.Color(0xFF0F172A).copy(alpha = 0.86f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.88f),
+        contentColor = c.text,
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = if (c.dark) 0.42f else 0.30f),
+        dragHandle = {
+            Box(
+                Modifier.padding(top = 10.dp).size(width = 36.dp, height = 5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = if (c.dark) 0.35f else 0.55f))
+                    .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+            )
+        }
     ) {
-        Column(Modifier.fillMaxWidth().height(560.dp).navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().height(560.dp)
+                .specularTopEdge(androidx.compose.ui.graphics.Color.White.copy(alpha = if (c.dark) 0.30f else 0.65f), androidx.compose.ui.graphics.Color.White.copy(alpha = if (c.dark) 0.08f else 0.25f))
+                .navigationBarsPadding().imePadding().padding(horizontal = 16.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt("🤖", size = 26.sp)
                 Spacer(Modifier.width(8.dp))

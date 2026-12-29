@@ -6,7 +6,9 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -15,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +66,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -85,6 +90,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.KeyboardType
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -141,6 +149,13 @@ val LocalAurora = staticCompositionLocalOf { DarkAurora }
 val LocalLang = staticCompositionLocalOf { AppLang.AR }
 val LocalRole = staticCompositionLocalOf { AppRole.STUDENT }
 
+/**
+ * Shared Haze backdrop-blur state, provided by RafiqApp on Android 13
+ * (API 33) and above. Null on older Android, where every glass surface
+ * draws its clean translucent fallback colour instead of a live blur.
+ */
+val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
+
 /** Inline 3-language string selector. */
 @Composable
 fun t(ar: String, fr: String, en: String): String = when (LocalLang.current) {
@@ -195,6 +210,92 @@ fun copyToClipboard(context: Context, text: String) {
 //  Background, cards, text, buttons
 // ─────────────────────────────────────────────────────────────
 
+
+// ─────────────────────────────────────────────────────────────
+//  Liquid Glass (native Compose translation of the liquid-glass skill):
+//  real backdrop blur via Haze, specular top-edge highlights, and
+//  spring-physics press feedback. Below API 33 there is no live blur;
+//  surfaces degrade to a clean translucent fill with the same rim light.
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Applies a live backdrop blur (Haze) clipped to [shape], tinted with
+ * [tint]. When [state] is null (Android < 13) the surface simply draws
+ * the translucent [fallback] colour — the pre-13 frosted-glass look.
+ * Draw a translucent gradient/background after this to layer the glass.
+ */
+fun Modifier.liquidGlass(
+    state: HazeState?,
+    shape: Shape,
+    tint: Color,
+    fallback: Color,
+    blurRadius: Dp = 16.dp,
+    noise: Float = 0.04f
+): Modifier {
+    var m = clip(shape)
+    m = if (state != null) {
+        m.hazeEffect(state) {
+            backgroundColor = Color.Transparent
+            tints = listOf(HazeTint(color = tint))
+            fallbackTint = HazeTint(color = fallback)
+            this.blurRadius = blurRadius
+            noiseFactor = noise
+        }
+    } else {
+        m.background(fallback)
+    }
+    return m
+}
+
+/**
+ * Specular rim light: a soft sheen blooming from the top edge plus a
+ * crisp bright 1.5dp highlight line along it — the lit rim of real glass.
+ * Call after clip/background (and border) so the sheen hugs the shape.
+ */
+fun Modifier.specularTopEdge(bright: Color, sheen: Color): Modifier = drawBehind {
+    val sheenHeight = min(size.height * 0.38f, 56.dp.toPx())
+    if (sheenHeight > 0f) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(sheen, Color.Transparent),
+                startY = 0f,
+                endY = sheenHeight
+            ),
+            topLeft = Offset(0f, 0f),
+            size = Size(size.width, sheenHeight)
+        )
+    }
+    val rimHeight = 1.5.dp.toPx()
+    val inset = 2.dp.toPx()
+    drawRoundRect(
+        color = bright,
+        topLeft = Offset(inset, rimHeight * 0.35f),
+        size = Size(maxOf(size.width - inset * 2f, 0f), rimHeight),
+        cornerRadius = CornerRadius(rimHeight / 2f, rimHeight / 2f)
+    )
+}
+
+/**
+ * Gel press feedback: the surface swells down to [pressedScale] while
+ * pressed and springs back with a slight overshoot on release.
+ */
+@Composable
+fun Modifier.springPress(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.96f
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "springPress"
+    )
+    return graphicsLayer(scaleX = scale, scaleY = scale)
+}
+
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val c = LocalAurora.current
@@ -227,33 +328,68 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     padding: Dp = 16.dp,
+    clear: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = LocalAurora.current
     val shape = RoundedCornerShape(24.dp)
-    var m = modifier.fillMaxWidth()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressModifier = Modifier.springPress(interactionSource, pressedScale = 0.985f)
+    var m = modifier.fillMaxWidth().then(pressModifier)
     if (!c.dark) m = m.shadow(6.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x22000000))
-    // Liquid Glass: translucent gradient fill — a bright glossy sheen at the
-    // top that fades down into the frosted card body — plus a crisp border.
-    val glassFill = if (c.dark) {
-        Brush.verticalGradient(
+    // Liquid Glass layers: frosted = milky body with a glossy sheen at the
+    // top; clear = sharp transparency, bent bright only at the rim.
+    val glassFill = when {
+        clear && c.dark -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.02f),
+                c.card.copy(alpha = 0.55f)
+            )
+        )
+        clear -> Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.18f),
+                c.card.copy(alpha = 0.62f)
+            )
+        )
+        c.dark -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.14f),
                 Color.White.copy(alpha = 0.04f),
                 c.card.copy(alpha = 0.88f)
             )
         )
-    } else {
-        Brush.verticalGradient(
+        else -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = 0.72f),
                 Color.White.copy(alpha = 0.38f),
-                c.card
+                c.card.copy(alpha = 0.96f)
             )
         )
     }
-    m = m.clip(shape).background(glassFill).border(1.dp, c.border, shape)
-    if (onClick != null) m = m.clickable(onClick = onClick)
+    m = m.clip(shape)
+        .background(glassFill)
+        .border(
+            1.dp,
+            if (clear && c.dark) c.border.copy(alpha = 0.55f) else c.border,
+            shape
+        )
+        .specularTopEdge(
+            bright = Color.White.copy(
+                alpha = when {
+                    clear && c.dark -> 0.55f
+                    clear -> 0.95f
+                    c.dark -> 0.42f
+                    else -> 0.80f
+                }
+            ),
+            sheen = Color.White.copy(alpha = if (c.dark) 0.16f else 0.38f)
+        )
+    if (onClick != null) {
+        m = m.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    }
     Column(m.padding(padding), content = content)
 }
 
@@ -314,18 +450,42 @@ fun AuroraButton(
 ) {
     val c = LocalAurora.current
     val shape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // The glass lights up from the touch while pressed, then gels back.
+    val pressLight by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "buttonPressLight"
+    )
     var m = modifier.height(46.dp).alpha(if (enabled) 1f else 0.4f).clip(shape)
+        .then(Modifier.springPress(interactionSource, pressedScale = 0.94f))
     m = if (filled) {
         // Liquid Glass: gradient body + a top-down white sheen for wet glass.
         m.background(Brush.horizontalGradient(listOf(c.coral, c.indigo)))
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0f))))
     } else {
-        m.background(c.card.copy(alpha = if (c.dark) 0.5f else 1f))
+        m.background(c.card.copy(alpha = if (c.dark) 0.5f else 0.92f))
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)))
-            .border(1.dp, c.border, shape)
     }
+    m = m.background(
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.20f * pressLight),
+                Color.Transparent
+            )
+        )
+    ).specularTopEdge(
+        bright = Color.White.copy(alpha = if (filled) 0.55f else 0.38f),
+        sheen = Color.White.copy(alpha = 0.18f)
+    )
+    if (!filled) m = m.border(1.dp, c.border, shape)
     Row(
-        m.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp),
+        m.clickable(interactionSource = interactionSource, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -379,6 +539,7 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.18f))
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .specularTopEdge(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.10f))
             .padding(horizontal = 10.dp, vertical = 3.dp)
     ) {
         Txt(text, size = 11.sp, weight = FontWeight.Bold, color = color, maxLines = 1)
@@ -392,12 +553,26 @@ fun ChipRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
         itemsIndexed(options) { i, label ->
             val sel = i == selected
             val shape = RoundedCornerShape(50)
+            val interactionSource = remember { MutableInteractionSource() }
+            val bg by animateColorAsState(
+                targetValue = if (sel) c.coral else c.card.copy(alpha = if (c.dark) 0.6f else 1f),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "chipBg"
+            )
             Box(
                 Modifier
                     .clip(shape)
-                    .background(if (sel) SolidColor(c.coral) else SolidColor(c.card.copy(alpha = if (c.dark) 0.6f else 1f)))
+                    .background(bg)
                     .border(1.dp, if (sel) c.coral else c.border, shape)
-                    .clickable { onSelect(i) }
+                    .specularTopEdge(
+                        bright = Color.White.copy(alpha = if (sel) 0.45f else 0.25f),
+                        sheen = Color.White.copy(alpha = 0.12f)
+                    )
+                    .then(Modifier.springPress(interactionSource, pressedScale = 0.93f))
+                    .clickable(interactionSource = interactionSource, indication = null) { onSelect(i) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Txt(label, size = 12.sp, weight = FontWeight.Bold, color = if (sel) Color.White else c.text, maxLines = 1)
@@ -431,7 +606,9 @@ fun RoleNote(text: String) {
     val c = LocalAurora.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.indigo.copy(alpha = 0.15f))
-            .border(1.dp, c.indigo.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(10.dp),
+            .border(1.dp, c.indigo.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .specularTopEdge(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Txt("🔐", size = 14.sp)
@@ -618,7 +795,11 @@ fun SquircleIcon(
                     )
                 )
             )
-            .border(1.dp, if (active) glow.copy(alpha = 0.85f) else c.border, shape),
+            .border(1.dp, if (active) glow.copy(alpha = 0.85f) else c.border, shape)
+            .specularTopEdge(
+                bright = Color.White.copy(alpha = if (active) 0.50f else 0.28f),
+                sheen = Color.White.copy(alpha = 0.10f)
+            ),
         contentAlignment = Alignment.Center
     ) {
         // glossy top sheen
