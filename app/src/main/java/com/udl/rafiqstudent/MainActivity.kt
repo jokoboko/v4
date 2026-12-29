@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val state = AppState(applicationContext)
+        GeminiClient.initCache(applicationContext)
         setContent { RafiqApp(state) }
     }
 }
@@ -615,13 +616,13 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
                 Txt(t("وضع أونلاين الذكي (Gemini AI)", "Mode en ligne intelligent (Gemini AI)", "Smart Online mode (Gemini AI)"), size = 16.sp, weight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Dim(t("الصق مفتاح Gemini API الخاص بك — يُحفظ على جهازك فقط ولا يُشارك أبداً. يفعّل توليد الشرائح والملخصات والمساعد الذكي عبر Gemini.", "Collez votre clé API Gemini — stockée uniquement sur votre appareil. Active la génération de diapositives, résumés et l'assistant IA.", "Paste your own Gemini API key — stored only on your device, never shared. Enables slide, summary and AI-assistant generation via Gemini."), size = 12.sp)
+            Dim(t("الصق مفتاح API الشخصي — يُحفظ على جهازك فقط ولا يُشارك أبداً. يُكتشف المزوّد تلقائياً من بادئة المفتاح: Gemini بـ AIza…، Groq بـ gsk_…، OpenRouter بـ sk-or-…", "Collez votre clé API personnelle — stockée uniquement sur votre appareil. Le fournisseur est détecté automatiquement : Gemini (AIza…), Groq (gsk_…), OpenRouter (sk-or-…).", "Paste your personal API key — stored only on your device, never shared. The provider is detected automatically: Gemini (AIza…), Groq (gsk_…), OpenRouter (sk-or-…)."), size = 12.sp)
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = keyInput,
                 onValueChange = { keyInput = it; testOk = null; testMsg = "" },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(t("مفتاح Gemini API الخاص بك", "Votre clé API Gemini", "Your Gemini API key"), fontSize = 12.sp, fontFamily = FontFamily.SansSerif) },
+                label = { Text(t("مفتاح API الشخصي (Gemini AIza... أو Groq gsk_...)", "Clé API personnelle (Gemini AIza... ou Groq gsk_...)", "Personal API key (Gemini AIza... or Groq gsk_...)"), fontSize = 12.sp, fontFamily = FontFamily.SansSerif) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)

@@ -1,14 +1,18 @@
 package com.udl.rafiqstudent.domain
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.udl.rafiqstudent.data.Slide
 import com.udl.rafiqstudent.data.UdlDataset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 /**
  * Result of a single Gemini call. [error] carries the *actual* API/HTTP/network
@@ -58,15 +62,20 @@ data class ThesisAssist(
 )
 
 /**
- * Central Gemini client — the app's only networking code.
+ * Central AI client — the app's only networking code. One personal-key
+ * field serves three free providers, auto-detected by key prefix:
+ * Groq (`gsk_…`), OpenRouter (`sk-or-…`), Google Gemini (default).
  *
  * Uses [HttpURLConnection] on [Dispatchers.IO] (zero extra Gradle dependencies).
  * The API key is the *user's own* key, read from private SharedPreferences via
  * `AppState.userGeminiApiKey` at the call sites, inserted into the
  * `generativelanguage.googleapis.com/v1beta/models/<model>:generateContent?key=`
- * URL, and never hardcoded, backed up, or exported. If the primary model
- * (`gemini-3.8-flash`) answers HTTP 404, the call is retried once on
- * `gemini-3.5-flash-lite`.
+ * URL, and never hardcoded, backed up, or exported. Resilience: Gemini
+ * HTTP 404 falls back to `gemini-3.5-flash-lite`; HTTP 503/429 waits 1s,
+ * retries once, then falls back to another available flash model
+ * discovered live from the models list. Groq/OpenRouter fall back to
+ * their second listed model. Successful responses are cached locally
+ * by prompt hash so repeats resolve instantly during provider spikes.
  */
 object GeminiClient {
 
@@ -74,31 +83,118 @@ object GeminiClient {
     private const val PRIMARY_MODEL = "gemini-3.8-flash"
     private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
+    private const val GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+    private const val GROQ_PRIMARY_MODEL = "llama-3.3-70b-versatile"
+    private const val GROQ_FALLBACK_MODEL = "llama-3.1-8b-instant"
+
+    private const val OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+    private const val OPENROUTER_PRIMARY_MODEL = "google/gemini-2.0-flash-exp:free"
+    private const val OPENROUTER_FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+
+    private const val CACHE_KEY_PREFIX = "gcache_"
+    private const val CACHE_MAX_ENTRIES = 150
+    private const val CACHE_MAX_CHARS = 200_000
+
     const val MISSING_KEY_ERROR =
-        "Missing Gemini API key — paste your personal key in the mode settings (top-bar cloud icon)."
+        "Missing API key — paste your personal key (Gemini AIza…, Groq gsk_… or OpenRouter sk-or-…) in the mode settings (top-bar cloud icon)."
 
     private data class Attempt(val text: String? = null, val error: String? = null, val httpCode: Int = 0)
 
+    /** AI provider routed purely by the user's key prefix — one field, three free backends. */
+    private enum class Provider(val tag: String) {
+        GEMINI("gemini"), GROQ("groq"), OPENROUTER("openrouter")
+    }
+
+    private fun providerFor(key: String): Provider = when {
+        key.startsWith("gsk_") -> Provider.GROQ
+        key.startsWith("sk-or-") -> Provider.OPENROUTER
+        else -> Provider.GEMINI
+    }
+
+    // ── Local response cache (SharedPreferences, keyed by prompt hash) ─────
+    // Successful responses are stored under a hash of provider + key
+    // fingerprint + prompt, so repeated queries resolve instantly even
+    // while a provider is spiking. The cache lives in the same
+    // backup-excluded prefs file as the mode/key (never exported).
+
+    @Volatile
+    private var cachePrefs: SharedPreferences? = null
+
+    /** Installs the response cache. Called once from MainActivity.onCreate. */
+    fun initCache(context: Context) {
+        cachePrefs = try {
+            context.applicationContext.getSharedPreferences("rafiq_sba_prefs", Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun sha256Hex(input: String): String =
+        MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
+
+    private fun cacheKeyFor(provider: Provider, key: String, prompt: String): String {
+        val keyFp = sha256Hex(key).substring(0, 12)
+        return CACHE_KEY_PREFIX + sha256Hex(provider.tag + "|" + keyFp + "|" + prompt).substring(0, 40)
+    }
+
+    private fun cacheGet(cacheKey: String): String? {
+        val prefs = cachePrefs ?: return null
+        val stored = try { prefs.getString(cacheKey, null) } catch (_: Exception) { null } ?: return null
+        return stored.substringAfter("\n").ifBlank { null }
+    }
+
+    private fun cachePut(cacheKey: String, text: String) {
+        val prefs = cachePrefs ?: return
+        if (text.length > CACHE_MAX_CHARS) return
+        try {
+            // Value format: "<epochMillis>\n<response>" (timestamp drives eviction).
+            prefs.edit().putString(cacheKey, System.currentTimeMillis().toString() + "\n" + text).apply()
+            val keys = prefs.all.keys.filter { it.startsWith(CACHE_KEY_PREFIX) }
+            if (keys.size > CACHE_MAX_ENTRIES) {
+                fun stampOf(k: String): Long =
+                    prefs.getString(k, "")?.substringBefore("\n")?.toLongOrNull() ?: 0L
+                val editor = prefs.edit()
+                keys.sortedBy { stampOf(it) }.take(keys.size - CACHE_MAX_ENTRIES).forEach { editor.remove(it) }
+                editor.apply()
+            }
+        } catch (_: Exception) { }
+    }
+
     /**
-     * Single generateContent call with 404 fallback to gemini-3.5-flash-lite.
+     * Single AI call routed by key prefix (see [providerFor]): Groq /
+     * OpenRouter keys go to their OpenAI-compatible endpoints with
+     * automatic model fallback; Gemini keys use generateContent with
+     * 404/503/429 recovery. Successful responses are cached locally by
+     * prompt hash; pass [useCache] = false to bypass (the key test).
      * Returns the model text on success, or the exact HTTP/API/network error.
      */
     suspend fun generateOutcome(
         apiKey: String,
         prompt: String,
         maxOutputTokens: Int = 2048,
-        temperature: Double = 0.45
+        temperature: Double = 0.45,
+        useCache: Boolean = true
     ): GeminiOutcome {
         val key = apiKey.trim()
         if (key.isEmpty()) return GeminiOutcome(error = MISSING_KEY_ERROR)
-        if (prompt.isBlank()) return GeminiOutcome(error = "Empty prompt — nothing to send to Gemini.")
-        val first = attemptModel(PRIMARY_MODEL, key, prompt, maxOutputTokens, temperature)
-        val settled = if (first.httpCode == 404) {
-            val retry = attemptModel(FALLBACK_MODEL, key, prompt, maxOutputTokens, temperature)
-            if (retry.text == null && retry.error != null) {
-                retry.copy(error = retry.error + " (primary model gemini-3.8-flash returned HTTP 404)")
-            } else retry
-        } else first
+        if (prompt.isBlank()) return GeminiOutcome(error = "Empty prompt — nothing to send to the AI provider.")
+        val provider = providerFor(key)
+        val cacheKey = if (useCache) cacheKeyFor(provider, key, prompt) else null
+        if (cacheKey != null) cacheGet(cacheKey)?.let { return GeminiOutcome(text = it) }
+        val settled = when (provider) {
+            Provider.GROQ -> attemptOpenAiCompatible(
+                GROQ_URL, GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL,
+                key, prompt, maxOutputTokens, temperature, "Groq"
+            )
+            Provider.OPENROUTER -> attemptOpenAiCompatible(
+                OPENROUTER_URL, OPENROUTER_PRIMARY_MODEL, OPENROUTER_FALLBACK_MODEL,
+                key, prompt, maxOutputTokens, temperature, "OpenRouter"
+            )
+            Provider.GEMINI -> attemptGeminiWithRecovery(key, prompt, maxOutputTokens, temperature)
+        }
+        val text = settled.text
+        if (text != null && cacheKey != null) cachePut(cacheKey, text)
         return GeminiOutcome(text = settled.text, error = settled.error)
     }
 
@@ -115,7 +211,7 @@ object GeminiClient {
 
     /** Quick key check used by the "اختبار المفتاح (Test Key)" button: sends "Say OK". */
     suspend fun testKey(apiKey: String): GeminiOutcome =
-        generateOutcome(apiKey, "Say OK", maxOutputTokens = 16, temperature = 0.0)
+        generateOutcome(apiKey, "Say OK", maxOutputTokens = 16, temperature = 0.0, useCache = false)
 
     private suspend fun attemptModel(
         model: String,
@@ -166,6 +262,161 @@ object GeminiClient {
             val text = out.toString().trim()
             if (text.isBlank()) Attempt(error = "HTTP $code: Gemini returned empty text.", httpCode = code)
             else Attempt(text = text, httpCode = code)
+        } catch (e: Exception) {
+            Attempt(error = "Network error: ${e.message?.ifBlank { e.javaClass.simpleName } ?: e.javaClass.simpleName}")
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    /**
+     * Gemini call with spike recovery: 404 falls back to [FALLBACK_MODEL];
+     * 503/429 (overload / rate-limit) waits 1s and retries the primary
+     * once, then falls back to another available flash model discovered
+     * live via [discoverFlashModel] (or [FALLBACK_MODEL]) so the user
+     * still gets an answer during Google-side bottlenecks.
+     */
+    private suspend fun attemptGeminiWithRecovery(
+        key: String,
+        prompt: String,
+        maxOutputTokens: Int,
+        temperature: Double
+    ): Attempt {
+        val first = attemptModel(PRIMARY_MODEL, key, prompt, maxOutputTokens, temperature)
+        if (first.text != null) return first
+        if (first.httpCode == 404) {
+            val retry = attemptModel(FALLBACK_MODEL, key, prompt, maxOutputTokens, temperature)
+            return if (retry.text == null && retry.error != null) {
+                retry.copy(error = retry.error + " (primary model $PRIMARY_MODEL returned HTTP 404)")
+            } else retry
+        }
+        if (first.httpCode == 503 || first.httpCode == 429) {
+            delay(1000)
+            val second = attemptModel(PRIMARY_MODEL, key, prompt, maxOutputTokens, temperature)
+            if (second.text != null) return second
+            if (second.httpCode == 404) {
+                val retry = attemptModel(FALLBACK_MODEL, key, prompt, maxOutputTokens, temperature)
+                return if (retry.text == null && retry.error != null) {
+                    retry.copy(error = retry.error + " (primary model $PRIMARY_MODEL returned HTTP 404)")
+                } else retry
+            }
+            if (second.httpCode == 503 || second.httpCode == 429) {
+                val altModel = discoverFlashModel(key) ?: FALLBACK_MODEL
+                if (altModel != PRIMARY_MODEL) {
+                    val third = attemptModel(altModel, key, prompt, maxOutputTokens, temperature)
+                    return if (third.text == null && third.error != null) {
+                        third.copy(error = third.error + " (primary model $PRIMARY_MODEL busy: HTTP ${second.httpCode})")
+                    } else third
+                }
+            }
+            return second
+        }
+        return first
+    }
+
+    /**
+     * Lists the models this key can access and returns the first `flash`
+     * model (other than the primary just exhausted) that supports
+     * generateContent — a live fallback for provider-side model churn.
+     * Returns null on any failure; callers then use [FALLBACK_MODEL].
+     */
+    private suspend fun discoverFlashModel(key: String): String? = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=" +
+                URLEncoder.encode(key, "UTF-8"))
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 15_000
+            }
+            if (conn.responseCode !in 200..299) return@withContext null
+            val payload = conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val models = JSONObject(payload).optJSONArray("models") ?: return@withContext null
+            for (i in 0 until models.length()) {
+                val m = models.optJSONObject(i) ?: continue
+                val name = m.optString("name", "").removePrefix("models/")
+                if (name.isBlank() || !name.contains("flash", ignoreCase = true)) continue
+                if (name == PRIMARY_MODEL) continue
+                val methods = m.optJSONArray("supportedGenerationMethods")
+                if (methods != null && methods.length() > 0) {
+                    var ok = false
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") { ok = true; break }
+                    }
+                    if (!ok) continue
+                }
+                return@withContext name
+            }
+            null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
+    /** OpenAI-compatible chat call (Groq / OpenRouter) with one model fallback. */
+    private suspend fun attemptOpenAiCompatible(
+        url: String,
+        primaryModel: String,
+        fallbackModel: String,
+        key: String,
+        prompt: String,
+        maxOutputTokens: Int,
+        temperature: Double,
+        providerName: String
+    ): Attempt {
+        val first = attemptChatCompletions(url, primaryModel, key, prompt, maxOutputTokens, temperature, providerName)
+        if (first.text != null) return first
+        val retry = attemptChatCompletions(url, fallbackModel, key, prompt, maxOutputTokens, temperature, providerName)
+        return if (retry.text == null && retry.error != null) {
+            retry.copy(error = retry.error + " (primary model $primaryModel also failed: HTTP ${first.httpCode})")
+        } else retry
+    }
+
+    /** One OpenAI-compatible `chat/completions` POST. */
+    private suspend fun attemptChatCompletions(
+        url: String,
+        model: String,
+        key: String,
+        prompt: String,
+        maxOutputTokens: Int,
+        temperature: Double,
+        providerName: String
+    ): Attempt = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val body = JSONObject().apply {
+                put("model", model)
+                put("messages", JSONArray().put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", prompt)
+                }))
+                put("temperature", temperature)
+                put("max_tokens", maxOutputTokens)
+            }.toString()
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $key")
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                doOutput = true
+            }
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val payload = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                return@withContext Attempt(error = httpErrorMessage(code, payload), httpCode = code)
+            }
+            val choices = JSONObject(payload).optJSONArray("choices")
+                ?: return@withContext Attempt(error = "HTTP $code: empty $providerName response.", httpCode = code)
+            val content = choices.optJSONObject(0)?.optJSONObject("message")
+                ?.optString("content", "")?.trim().orEmpty()
+            if (content.isBlank()) Attempt(error = "HTTP $code: $providerName returned empty text.", httpCode = code)
+            else Attempt(text = content, httpCode = code)
         } catch (e: Exception) {
             Attempt(error = "Network error: ${e.message?.ifBlank { e.javaClass.simpleName } ?: e.javaClass.simpleName}")
         } finally {
