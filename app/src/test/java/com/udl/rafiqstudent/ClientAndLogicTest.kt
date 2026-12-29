@@ -70,7 +70,7 @@ class ClientAndLogicTest {
         }
         // Leading/trailing whitespace + newlines must not break detection.
         assertEquals("GROQ", GeminiClient.resolveProvider("  gsk_paddedKey\n", "GEMINI").id)
-        assertEquals("CEREBRAS", GeminiClient.resolveProvider("\ncsk_paddedKey ", "GEMINI").id)
+        assertEquals("CEREBRAS", GeminiClient.resolveProvider("\ncsk-paddedKey ", "GEMINI").id)
     }
 
     @Test

@@ -5,13 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -180,20 +180,41 @@ class AppUiFlowTest {
         enterWorkspaceOffline()
         assertEquals("ar", state.data.lang) // Arabic default => RTL layout direction
 
+        // Selected semantics lives on the clickable tab Column itself; in the
+        // merged tree onParent() overshoots to the dock Row. Poll the unmerged
+        // tree until the tab reports Selected=true (pager animates async).
+        fun awaitDockSelected(label: String) {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodes(
+                    hasClickAction() and hasAnyDescendant(hasText(label)),
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().any {
+                    it.config.contains(SemanticsProperties.Selected) &&
+                        it.config[SemanticsProperties.Selected]
+                }
+            }
+        }
+        fun awaitTextExists(text: String) {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText(text).assertExists()
+        }
+
         tapNodeWithText("الأكاديميا")
-        composeRule.onNodeWithText("الأكاديميا").onParent().assertIsSelected()
-        composeRule.onNodeWithText("الحقيبة الأكاديمية").assertExists()
+        awaitDockSelected("الأكاديميا")
+        awaitTextExists("الحقيبة الأكاديمية")
 
         // Reach dock page 2 via its pagination dot, then navigate in RTL.
         composeRule.onNodeWithTag("dockPage1", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
 
         tapNodeWithText("مُعرِض")
-        composeRule.onNodeWithText("مُعرِض").onParent().assertIsSelected()
-        composeRule.onNodeWithText("مُعرِض — صانع العروض").assertExists()
+        awaitDockSelected("مُعرِض")
+        awaitTextExists("مُعرِض — صانع العروض")
 
         tapNodeWithText("السوق")
-        composeRule.onNodeWithText("السوق").onParent().assertIsSelected()
-        composeRule.onNodeWithText("السوق والمحفظة الرقمية").assertExists()
+        awaitDockSelected("السوق")
+        awaitTextExists("السوق والمحفظة الرقمية")
     }
 }
