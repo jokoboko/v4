@@ -63,8 +63,9 @@ data class ThesisAssist(
 
 /**
  * Central AI client — the app's only networking code. One personal-key
- * field serves three free providers, auto-detected by key prefix:
- * Groq (`gsk_…`), OpenRouter (`sk-or-…`), Google Gemini (default).
+ * field serves eight free AI servers (see [PROVIDERS]), auto-detected
+ * by key prefix ([detectProviderByPrefix]) or routed via the in-app
+ * selector choice persisted in SharedPreferences.
  *
  * Uses [HttpURLConnection] on [Dispatchers.IO] (zero extra Gradle dependencies).
  * The API key is the *user's own* key, read from private SharedPreferences via
@@ -73,8 +74,8 @@ data class ThesisAssist(
  * URL, and never hardcoded, backed up, or exported. Resilience: Gemini
  * HTTP 404 falls back to `gemini-3.5-flash-lite`; HTTP 503/429 waits 1s,
  * retries once, then falls back to another available flash model
- * discovered live from the models list. Groq/OpenRouter fall back to
- * their second listed model. Successful responses are cached locally
+ * discovered live from the models list. The other seven servers fall
+ * back to their second listed model. Successful responses are cached locally
  * by prompt hash so repeats resolve instantly during provider spikes.
  */
 object GeminiClient {
@@ -83,33 +84,115 @@ object GeminiClient {
     private const val PRIMARY_MODEL = "gemini-3.8-flash"
     private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
-    private const val GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-    private const val GROQ_PRIMARY_MODEL = "llama-3.3-70b-versatile"
-    private const val GROQ_FALLBACK_MODEL = "llama-3.1-8b-instant"
-
-    private const val OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-    private const val OPENROUTER_PRIMARY_MODEL = "google/gemini-2.0-flash-exp:free"
-    private const val OPENROUTER_FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+    /** Browser UA: several free endpoints sit behind Cloudflare bot rules. */
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
     private const val CACHE_KEY_PREFIX = "gcache_"
     private const val CACHE_MAX_ENTRIES = 150
     private const val CACHE_MAX_CHARS = 200_000
 
     const val MISSING_KEY_ERROR =
-        "Missing API key — paste your personal key (Gemini AIza…, Groq gsk_… or OpenRouter sk-or-…) in the mode settings (top-bar cloud icon)."
+        "Missing API key — paste your personal key for the selected server in the mode settings (top-bar cloud icon)."
 
     private data class Attempt(val text: String? = null, val error: String? = null, val httpCode: Int = 0)
 
-    /** AI provider routed purely by the user's key prefix — one field, three free backends. */
-    private enum class Provider(val tag: String) {
-        GEMINI("gemini"), GROQ("groq"), OPENROUTER("openrouter")
+    /** One free AI server behind the single key field. */
+    data class ApiProvider(
+        val id: String,
+        val name: String,
+        val shortName: String,
+        val endpoint: String,
+        val getKeyUrl: String,
+        val primaryModel: String,
+        val fallbackModel: String,
+        val keyPrefixes: List<String>
+    )
+
+    /** The 8 supported free AI servers. GEMINI uses the native endpoint. */
+    val PROVIDERS: List<ApiProvider> = listOf(
+        ApiProvider(
+            id = "GEMINI", name = "Google Gemini", shortName = "Gemini",
+            endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+            getKeyUrl = "https://aistudio.google.com/apikey",
+            primaryModel = PRIMARY_MODEL, fallbackModel = FALLBACK_MODEL,
+            keyPrefixes = listOf("AIza")
+        ),
+        ApiProvider(
+            id = "CEREBRAS", name = "Cerebras", shortName = "Cerebras",
+            endpoint = "https://api.cerebras.ai/v1/chat/completions",
+            getKeyUrl = "https://cloud.cerebras.ai",
+            primaryModel = "qwen-3-32b", fallbackModel = "llama-3.3-70b",
+            keyPrefixes = listOf("csk-")
+        ),
+        ApiProvider(
+            id = "GROQ", name = "Groq", shortName = "Groq",
+            endpoint = "https://api.groq.com/openai/v1/chat/completions",
+            getKeyUrl = "https://console.groq.com/keys",
+            primaryModel = "llama-3.3-70b-versatile", fallbackModel = "llama-3.1-8b-instant",
+            keyPrefixes = listOf("gsk_")
+        ),
+        ApiProvider(
+            id = "NVIDIA", name = "NVIDIA NIM", shortName = "NVIDIA",
+            endpoint = "https://integrate.api.nvidia.com/v1/chat/completions",
+            getKeyUrl = "https://build.nvidia.com",
+            primaryModel = "meta/llama-3.3-70b-instruct", fallbackModel = "nvidia/nemotron-3-ultra-550b-a55b",
+            keyPrefixes = listOf("nvapi-")
+        ),
+        ApiProvider(
+            id = "GITHUB", name = "GitHub Models", shortName = "GitHub",
+            endpoint = "https://models.inference.ai.azure.com/chat/completions",
+            getKeyUrl = "https://github.com/settings/tokens",
+            primaryModel = "gpt-4o-mini", fallbackModel = "Meta-Llama-3.3-70B-Instruct",
+            keyPrefixes = listOf("ghp_", "github_pat_")
+        ),
+        ApiProvider(
+            id = "OPENROUTER", name = "OpenRouter", shortName = "OpenRouter",
+            endpoint = "https://openrouter.ai/api/v1/chat/completions",
+            getKeyUrl = "https://openrouter.ai/keys",
+            primaryModel = "openrouter/free", fallbackModel = "google/gemma-4-31b-it:free",
+            keyPrefixes = listOf("sk-or-")
+        ),
+        ApiProvider(
+            id = "SAMBANOVA", name = "SambaNova", shortName = "SambaNova",
+            endpoint = "https://api.sambanova.ai/v1/chat/completions",
+            getKeyUrl = "https://cloud.sambanova.ai",
+            primaryModel = "Meta-Llama-3.3-70B-Instruct", fallbackModel = "DeepSeek-V3.1",
+            keyPrefixes = emptyList()
+        ),
+        ApiProvider(
+            id = "ZAI", name = "Z.ai", shortName = "Z.ai",
+            endpoint = "https://api.z.ai/api/paas/v4/chat/completions",
+            getKeyUrl = "https://z.ai",
+            primaryModel = "glm-4.7-flash", fallbackModel = "glm-4.5-flash",
+            keyPrefixes = emptyList()
+        )
+    )
+
+    fun providerById(id: String): ApiProvider =
+        PROVIDERS.firstOrNull { it.id == id } ?: PROVIDERS[0]
+
+    /** Strips all whitespace (the classic copy-paste hazard) from a key. */
+    fun sanitizeKey(rawKey: String): String = rawKey.trim().replace(Regex("\\s"), "")
+
+    /** The provider implied by a known key prefix, or null when unknown. */
+    fun detectProviderByPrefix(rawKey: String): ApiProvider? {
+        val clean = sanitizeKey(rawKey)
+        if (clean.isEmpty()) return null
+        return PROVIDERS.firstOrNull { prov -> prov.keyPrefixes.any { clean.startsWith(it) } }
     }
 
-    private fun providerFor(key: String): Provider = when {
-        key.startsWith("gsk_") -> Provider.GROQ
-        key.startsWith("sk-or-") -> Provider.OPENROUTER
-        else -> Provider.GEMINI
-    }
+    /**
+     * Resolves the effective provider for a key: a recognized prefix wins
+     * (auto-detect); otherwise the selector choice [selectedId] is used —
+     * this is how prefix-less keys (SambaNova, Z.ai) get routed.
+     */
+    fun resolveProvider(rawKey: String, selectedId: String): ApiProvider =
+        detectProviderByPrefix(rawKey) ?: providerById(selectedId)
+
+    /** Persisted selector choice (written by AppState.setApiProvider). */
+    private fun selectedProviderId(): String =
+        cachePrefs?.getString("selectedApiProvider", "GEMINI") ?: "GEMINI"
 
     // ── Local response cache (SharedPreferences, keyed by prompt hash) ─────
     // Successful responses are stored under a hash of provider + key
@@ -133,9 +216,9 @@ object GeminiClient {
         MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
 
-    private fun cacheKeyFor(provider: Provider, key: String, prompt: String): String {
+    private fun cacheKeyFor(providerId: String, key: String, prompt: String): String {
         val keyFp = sha256Hex(key).substring(0, 12)
-        return CACHE_KEY_PREFIX + sha256Hex(provider.tag + "|" + keyFp + "|" + prompt).substring(0, 40)
+        return CACHE_KEY_PREFIX + sha256Hex(providerId + "|" + keyFp + "|" + prompt).substring(0, 40)
     }
 
     private fun cacheGet(cacheKey: String): String? {
@@ -162,12 +245,13 @@ object GeminiClient {
     }
 
     /**
-     * Single AI call routed by key prefix (see [providerFor]): Groq /
-     * OpenRouter keys go to their OpenAI-compatible endpoints with
-     * automatic model fallback; Gemini keys use generateContent with
-     * 404/503/429 recovery. Successful responses are cached locally by
-     * prompt hash; pass [useCache] = false to bypass (the key test).
-     * Returns the model text on success, or the exact HTTP/API/network error.
+     * Single AI call routed to the resolved provider ([resolveProvider]):
+     * GEMINI uses native generateContent with 404/503/429 recovery; the
+     * other seven servers use the shared OpenAI-compatible transport
+     * with automatic model fallback. Successful responses are cached
+     * locally by prompt hash; pass [useCache] = false to bypass (the
+     * key test). Returns the model text on success, or the exact
+     * HTTP/API/network error.
      */
     suspend fun generateOutcome(
         apiKey: String,
@@ -176,22 +260,16 @@ object GeminiClient {
         temperature: Double = 0.45,
         useCache: Boolean = true
     ): GeminiOutcome {
-        val key = apiKey.trim()
-        if (key.isEmpty()) return GeminiOutcome(error = MISSING_KEY_ERROR)
+        val cleanKey = sanitizeKey(apiKey)
+        if (cleanKey.isEmpty()) return GeminiOutcome(error = MISSING_KEY_ERROR)
         if (prompt.isBlank()) return GeminiOutcome(error = "Empty prompt — nothing to send to the AI provider.")
-        val provider = providerFor(key)
-        val cacheKey = if (useCache) cacheKeyFor(provider, key, prompt) else null
+        val provider = resolveProvider(cleanKey, selectedProviderId())
+        val cacheKey = if (useCache) cacheKeyFor(provider.id, cleanKey, prompt) else null
         if (cacheKey != null) cacheGet(cacheKey)?.let { return GeminiOutcome(text = it) }
-        val settled = when (provider) {
-            Provider.GROQ -> attemptOpenAiCompatible(
-                GROQ_URL, GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL,
-                key, prompt, maxOutputTokens, temperature, "Groq"
-            )
-            Provider.OPENROUTER -> attemptOpenAiCompatible(
-                OPENROUTER_URL, OPENROUTER_PRIMARY_MODEL, OPENROUTER_FALLBACK_MODEL,
-                key, prompt, maxOutputTokens, temperature, "OpenRouter"
-            )
-            Provider.GEMINI -> attemptGeminiWithRecovery(key, prompt, maxOutputTokens, temperature)
+        val settled = if (provider.id == "GEMINI") {
+            attemptGeminiWithRecovery(cleanKey, prompt, maxOutputTokens, temperature)
+        } else {
+            attemptOpenAiCompatible(provider, cleanKey, prompt, maxOutputTokens, temperature)
         }
         val text = settled.text
         if (text != null && cacheKey != null) cachePut(cacheKey, text)
@@ -235,6 +313,7 @@ object GeminiClient {
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", USER_AGENT)
                 connectTimeout = 15_000
                 readTimeout = 60_000
                 doOutput = true
@@ -327,6 +406,7 @@ object GeminiClient {
                 URLEncoder.encode(key, "UTF-8"))
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                setRequestProperty("User-Agent", USER_AGENT)
                 connectTimeout = 10_000
                 readTimeout = 15_000
             }
@@ -356,22 +436,25 @@ object GeminiClient {
         }
     }
 
-    /** OpenAI-compatible chat call (Groq / OpenRouter) with one model fallback. */
+    /** OpenAI-compatible chat call for any non-Gemini server, with one model fallback. */
     private suspend fun attemptOpenAiCompatible(
-        url: String,
-        primaryModel: String,
-        fallbackModel: String,
+        provider: ApiProvider,
         key: String,
         prompt: String,
         maxOutputTokens: Int,
-        temperature: Double,
-        providerName: String
+        temperature: Double
     ): Attempt {
-        val first = attemptChatCompletions(url, primaryModel, key, prompt, maxOutputTokens, temperature, providerName)
+        val first = attemptChatCompletions(
+            provider.endpoint, provider.primaryModel, key, prompt,
+            maxOutputTokens, temperature, provider.name
+        )
         if (first.text != null) return first
-        val retry = attemptChatCompletions(url, fallbackModel, key, prompt, maxOutputTokens, temperature, providerName)
+        val retry = attemptChatCompletions(
+            provider.endpoint, provider.fallbackModel, key, prompt,
+            maxOutputTokens, temperature, provider.name
+        )
         return if (retry.text == null && retry.error != null) {
-            retry.copy(error = retry.error + " (primary model $primaryModel also failed: HTTP ${first.httpCode})")
+            retry.copy(error = retry.error + " (primary model ${provider.primaryModel} also failed: HTTP ${first.httpCode})")
         } else retry
     }
 
@@ -400,6 +483,7 @@ object GeminiClient {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Authorization", "Bearer $key")
+                setRequestProperty("User-Agent", USER_AGENT)
                 connectTimeout = 15_000
                 readTimeout = 60_000
                 doOutput = true

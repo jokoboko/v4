@@ -580,15 +580,20 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
     var testBusy by remember { mutableStateOf(false) }
     var testOk by remember { mutableStateOf<Boolean?>(null) }
     var testMsg by remember { mutableStateOf("") }
-    val msgTestKeyMissing = t("الصق مفتاح Gemini API الخاص بك أولاً", "Collez d'abord votre clé API Gemini", "Paste your Gemini API key first")
-    val msgTestingKey = t("جارٍ اختبار المفتاح عبر Gemini…", "Test de la clé via Gemini…", "Testing the key via Gemini…")
+    val msgTestKeyMissing = t("الصق مفتاح API الخاص بك أولاً", "Collez d'abord votre clé API", "Paste your API key first")
+    val msgTestingKey = t("جارٍ اختبار المفتاح عبر الخادم…", "Test de la clé via le serveur…", "Testing the key via the server…")
     val msgConnected = t("متصل بنجاح ✓", "Connecté avec succès ✓", "Connected successfully ✓")
     val msgTestFailed = t("فشل الاتصال — تحقق من المفتاح والإنترنت", "Échec de connexion — vérifiez la clé et Internet", "Connection failed — check the key and your connection")
-    val msgEnterKey = t("الصق مفتاح Gemini API الخاص بك أولاً", "Collez votre clé API Gemini d'abord", "Paste your own Gemini API key first")
+    val msgEnterKey = t("الصق مفتاح API الخاص بك أولاً", "Collez votre clé API d'abord", "Paste your API key first")
     val msgKeySaved = t("تم حفظ المفتاح ✅", "Clé enregistrée ✅", "Key saved ✅")
     val msgCleared = t("تم مسح المفتاح — وضع أوفلاين", "Clé effacée — mode hors-ligne", "Key cleared — offline mode")
     val msgOffline = t("وضع أوفلاين مفعّل", "Mode hors-ligne activé", "Offline mode on")
     val msgOpenFailed = t("تعذّر فتح المتصفح", "Impossible d'ouvrir le navigateur", "Could not open the browser")
+    val msgActiveServer = t("الخادم النشط: ", "Serveur actif : ", "Active server: ")
+    val msgSelectServer = t("مزود الذكاء الاصطناعي (8 خوادم مجانية)", "Fournisseur IA (8 serveurs gratuits)", "AI provider (8 free servers)")
+    // Effective server for the current field contents: known key prefixes
+    // auto-detect; prefix-less keys (SambaNova, Z.ai) use the selector.
+    val resolvedProvider = GeminiClient.resolveProvider(keyInput, state.selectedApiProvider)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Card 1 — Offline
@@ -613,14 +618,44 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Cloud, null, tint = c.good, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Txt(t("وضع أونلاين الذكي (Gemini AI)", "Mode en ligne intelligent (Gemini AI)", "Smart Online mode (Gemini AI)"), size = 16.sp, weight = FontWeight.Bold)
+                Txt(t("وضع أونلاين الذكي (8 خوادم AI مجانية)", "Mode en ligne intelligent (8 serveurs IA gratuits)", "Smart Online mode (8 free AI servers)"), size = 16.sp, weight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Dim(t("الصق مفتاح API الشخصي — يُحفظ على جهازك فقط ولا يُشارك أبداً. يُكتشف المزوّد تلقائياً من بادئة المفتاح: Gemini بـ AIza…، Groq بـ gsk_…، OpenRouter بـ sk-or-…", "Collez votre clé API personnelle — stockée uniquement sur votre appareil. Le fournisseur est détecté automatiquement : Gemini (AIza…), Groq (gsk_…), OpenRouter (sk-or-…).", "Paste your personal API key — stored only on your device, never shared. The provider is detected automatically: Gemini (AIza…), Groq (gsk_…), OpenRouter (sk-or-…)."), size = 12.sp)
+            Dim(t("الصق مفتاح API الشخصي — يُحفظ على جهازك فقط ولا يُشارك أبداً. يُكتشف المزوّد تلقائياً من بادئة المفتاح أو اختره يدوياً من القائمة أدناه.", "Collez votre clé API personnelle — stockée uniquement sur votre appareil. Le fournisseur est détecté automatiquement par le préfixe de la clé, ou choisissez-le ci-dessous.", "Paste your personal API key — stored only on your device, never shared. The provider is auto-detected from the key prefix, or pick it manually below."), size = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Txt(msgSelectServer, size = 12.sp, weight = FontWeight.Bold)
+            GeminiClient.PROVIDERS.chunked(4).forEach { rowProviders ->
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rowProviders.forEach { prov ->
+                        val isSel = prov.id == resolvedProvider.id
+                        Box(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSel) c.coral else if (c.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                                .border(1.dp, if (isSel) c.coral else c.border, RoundedCornerShape(10.dp))
+                                .clickable { state.setApiProvider(prov.id); testOk = null; testMsg = "" }
+                                .padding(vertical = 7.dp, horizontal = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                prov.shortName, fontSize = 9.sp, maxLines = 1,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSel) Color.White else c.text
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = keyInput,
-                onValueChange = { keyInput = it; testOk = null; testMsg = "" },
+                onValueChange = { v ->
+                    keyInput = v; testOk = null; testMsg = ""
+                    GeminiClient.detectProviderByPrefix(v)?.let { detected ->
+                        if (detected.id != state.selectedApiProvider) state.setApiProvider(detected.id)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(t("مفتاح API الشخصي (Gemini AIza... أو Groq gsk_...)", "Clé API personnelle (Gemini AIza... ou Groq gsk_...)", "Personal API key (Gemini AIza... or Groq gsk_...)"), fontSize = 12.sp, fontFamily = FontFamily.SansSerif) },
                 singleLine = true,
@@ -628,11 +663,24 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
             Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (c.dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f))
+                    .border(1.dp, c.border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    msgActiveServer + resolvedProvider.endpoint,
+                    fontSize = 10.sp, maxLines = 2, fontFamily = FontFamily.SansSerif, color = c.textDim
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             AuroraButton(
                 t("احصل على مفتاح API مجاني", "Obtenir une clé API gratuite", "Get a free API key"),
                 {
                     try {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+                        val url = GeminiClient.resolveProvider(keyInput, state.selectedApiProvider).getKeyUrl
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } catch (e: Exception) {
                         toast(ctx, msgOpenFailed)
                     }
@@ -644,7 +692,7 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
             AuroraButton(
                 t("اختبار المفتاح (Test Key)", "Tester la clé (Test Key)", "Test Key"),
                 {
-                    val key = keyInput.trim()
+                    val key = GeminiClient.sanitizeKey(keyInput)
                     if (key.isEmpty()) {
                         testOk = false; testMsg = msgTestKeyMissing
                     } else {
@@ -653,7 +701,8 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
                             val r = GeminiClient.testKey(key)
                             testBusy = false
                             if (r.ok && r.text?.contains("OK", ignoreCase = true) == true) {
-                                testOk = true; testMsg = msgConnected
+                                val serverName = GeminiClient.resolveProvider(key, state.selectedApiProvider).name
+                                testOk = true; testMsg = "$msgConnected ($serverName)"
                             } else {
                                 testOk = false; testMsg = r.error ?: r.text ?: msgTestFailed
                             }
@@ -672,7 +721,10 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
                 t("حفظ المفتاح والبدء", "Enregistrer la clé et commencer", "Save key & start"),
                 {
                     if (keyInput.isBlank()) toast(ctx, msgEnterKey)
-                    else if (state.setOnlineMode(keyInput)) { toast(ctx, msgKeySaved); onDone() }
+                    else {
+                        GeminiClient.detectProviderByPrefix(keyInput)?.let { state.setApiProvider(it.id) }
+                        if (state.setOnlineMode(keyInput)) { toast(ctx, msgKeySaved); onDone() }
+                    }
                 },
                 Modifier.fillMaxWidth(), Icons.Rounded.Cloud
             )

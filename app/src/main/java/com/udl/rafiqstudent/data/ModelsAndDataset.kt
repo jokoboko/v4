@@ -525,6 +525,21 @@ class AppState(private val ctx: Context) {
     var userGeminiApiKey: String by mutableStateOf(prefs().getString("userGeminiApiKey", "") ?: "")
         private set
 
+    /**
+     * Selected free AI provider id (see GeminiClient.PROVIDERS) used to
+     * route keys that carry no recognizable prefix (e.g. SambaNova, Z.ai).
+     * Persisted only in private prefs, like the mode/key above.
+     */
+    var selectedApiProvider: String by mutableStateOf(prefs().getString("selectedApiProvider", "GEMINI") ?: "GEMINI")
+        private set
+
+    /** Persist the provider chosen in the API-key dialog selector. */
+    fun setApiProvider(id: String) {
+        if (selectedApiProvider == id) return
+        selectedApiProvider = id
+        prefs().edit().putString("selectedApiProvider", id).apply()
+    }
+
     /** Enter Offline mode immediately: no network, deterministic local engines only. */
     fun setOfflineMode() {
         isOnlineMode = false
@@ -540,7 +555,7 @@ class AppState(private val ctx: Context) {
      * @return false (and changes nothing) when [apiKey] is blank.
      */
     fun setOnlineMode(apiKey: String): Boolean {
-        val key = apiKey.trim()
+        val key = apiKey.trim().replace(Regex("\\s"), "")
         if (key.isEmpty()) return false
         userGeminiApiKey = key
         isOnlineMode = true
