@@ -65,14 +65,14 @@ data class ThesisAssist(
  * `AppState.userGeminiApiKey` at the call sites, inserted into the
  * `generativelanguage.googleapis.com/v1beta/models/<model>:generateContent?key=`
  * URL, and never hardcoded, backed up, or exported. If the primary model
- * (`gemini-2.5-flash`) answers HTTP 404, the call is retried once on
- * `gemini-2.0-flash`.
+ * (`gemini-3.8-flash`) answers HTTP 404, the call is retried once on
+ * `gemini-3.5-flash-lite`.
  */
 object GeminiClient {
 
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
-    private const val PRIMARY_MODEL = "gemini-2.5-flash"
-    private const val FALLBACK_MODEL = "gemini-2.0-flash"
+    private const val PRIMARY_MODEL = "gemini-3.8-flash"
+    private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
     const val MISSING_KEY_ERROR =
         "Missing Gemini API key — paste your personal key in the mode settings (top-bar cloud icon)."
@@ -80,7 +80,7 @@ object GeminiClient {
     private data class Attempt(val text: String? = null, val error: String? = null, val httpCode: Int = 0)
 
     /**
-     * Single generateContent call with 404 fallback to gemini-2.0-flash.
+     * Single generateContent call with 404 fallback to gemini-3.5-flash-lite.
      * Returns the model text on success, or the exact HTTP/API/network error.
      */
     suspend fun generateOutcome(
@@ -96,7 +96,7 @@ object GeminiClient {
         val settled = if (first.httpCode == 404) {
             val retry = attemptModel(FALLBACK_MODEL, key, prompt, maxOutputTokens, temperature)
             if (retry.text == null && retry.error != null) {
-                retry.copy(error = retry.error + " (primary model gemini-2.5-flash returned HTTP 404)")
+                retry.copy(error = retry.error + " (primary model gemini-3.8-flash returned HTTP 404)")
             } else retry
         } else first
         return GeminiOutcome(text = settled.text, error = settled.error)

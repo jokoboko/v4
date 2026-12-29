@@ -84,7 +84,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -92,7 +91,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -283,6 +281,10 @@ fun RafiqApp(state: AppState) {
             }
         }
 
+        // `dest` is the single source of truth for the active branch: any
+        // change (dock tap, Home quick-access card, back behaviour) syncs the
+        // dock pager to dest's page here, and the active tab + glass lens are
+        // always derived from `dest` below.
         androidx.compose.runtime.LaunchedEffect(dest) {
             pager.animateScrollToPage(destPage(dest))
         }
@@ -383,12 +385,13 @@ fun RafiqApp(state: AppState) {
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val itemWidth = maxWidth / items.size
                             val selIndex = items.indexOf(dest)
-                            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                            val lensTarget = when {
-                                selIndex < 0 -> 0.dp
-                                rtl -> maxWidth - itemWidth * (selIndex + 1)
-                                else -> itemWidth * selIndex
-                            }
+                            // RTL-safe by construction: Alignment.TopStart and
+                            // Modifier.offset already move from the layout-start
+                            // edge (right in RTL, left in LTR), so the lens target
+                            // is a plain multiple of the tab width. Manually
+                            // inverting for RTL double-counts the direction and
+                            // lands the lens one tab off in Arabic.
+                            val lensTarget = if (selIndex < 0) 0.dp else itemWidth * selIndex
                             // Spring travel: slight overshoot past the target
                             // end, then it settles back — the gel lens feel.
                             val lensOffset by animateDpAsState(
@@ -441,7 +444,7 @@ fun RafiqApp(state: AppState) {
                                             .clickable {
                                                 if (d == dest && inWorkspace) inWorkspace = false
                                                 else dest = d.also { inWorkspace = false }
-                                                coroutineScope.launch { pager.animateScrollToPage(destPage(dest)) }
+                                                coroutineScope.launch { pager.animateScrollToPage(destPage(d)) }
                                             },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center
