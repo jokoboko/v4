@@ -35,8 +35,22 @@ jobs:
           ./gradlew assembleDebug --stacktrace --no-daemon > /tmp/build.log 2>&1
           code=$?
           echo "GRADLE_EXIT=$code"
-          grep -E "^e: " /tmp/build.log | sed -E 's#^e: file://.*/v4/v4/(.*\.kt):([0-9]+):([0-9]+): (.*)#::error::file=\1,line=\2,col=\3::\4#' | head -n 40 || true
-          grep -E "FAILED|What went wrong|Could not resolve|not found|ncompatible|requires |Minimum supported|error:|Execution failed|A failure occurred" /tmp/build.log | head -n 30 | sed 's/^/::error::/' || true
+          python3 - <<'PYEOF'
+          import re
+          lines=open('/tmp/build.log',errors='ignore').read().splitlines()
+          n=0
+          for line in lines:
+              m=re.match(r'e: file://.*/v4/v4/(.*\.kt):(\d+):(\d+):?\s*(.*)', line)
+              if m and n<60:
+                  print(f"::error::file={m.group(1)},line={m.group(2)},col={m.group(3)}::{m.group(4)}")
+                  n+=1
+          for line in lines:
+              low=line.lower()
+              if ('caused by:' in low or 'incompatible' in low or 'unresolved' in low or 'outofmemory' in low or 'what went wrong' in low) and n<120:
+                  print('::error::'+line.replace('%','pct'))
+                  n+=1
+          print('DIAG_ERROR_LINES_EMITTED', n)
+          PYEOF
           tail -n 60 /tmp/build.log
           exit $code
 
