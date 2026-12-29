@@ -334,6 +334,7 @@ private fun WhatIfTab(state: AppState) {
     )
     val msgAiWorking = t("جارٍ تحليل الجدوى عبر Gemini…", "Analyse de faisabilité via Gemini…", "Analyzing feasibility via Gemini…")
     val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+    val msgEnterConcept = t("اكتب مبدأً علمياً أولاً", "Écrivez d'abord un principe", "Enter a scientific principle first")
     GlassCard {
         Txt(t("اكتب مبدأ أو قانوناً علمياً من تخصصك", "Écrivez un principe", "Enter a scientific principle"), size = 15.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -342,7 +343,7 @@ private fun WhatIfTab(state: AppState) {
         AuroraButton(t("ولّد سيناريو ماذا-لو", "Générer", "Generate What-If"), {
             if (state.isOnlineMode) {
                 if (concept.isBlank()) {
-                    aiError = t("اكتب مبدأً علمياً أولاً", "Écrivez d'abord un principe", "Enter a scientific principle first")
+                    aiError = msgEnterConcept
                 } else if (state.userGeminiApiKey.isBlank()) {
                     aiError = msgMissingKey
                 } else {
@@ -532,6 +533,7 @@ private fun AgentRoomTab(state: AppState) {
     )
     val msgAiWorking3 = t("جارٍ عقد غرفة النقاش عبر Gemini…", "Débat via Gemini…", "Running the debate via Gemini…")
     val msgAiFormat3 = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+    val msgEnterProblemIdea = t("اكتب المشكلة والفكرة أولاً", "Décrivez le problème et l'idée d'abord", "Describe the problem and idea first")
     val c = LocalAurora.current
     val icons = listOf("✦", "⚙", "⚠")
 
@@ -545,7 +547,7 @@ private fun AgentRoomTab(state: AppState) {
         AuroraButton(t("ابدأ المناقشة", "Discuter", "Start discussion"), {
             if (state.isOnlineMode) {
                 if (problem.isBlank() || innovation.isBlank()) {
-                    aiError = t("اكتب المشكلة والفكرة أولاً", "Décrivez le problème et l'idée d'abord", "Describe the problem and idea first")
+                    aiError = msgEnterProblemIdea
                 } else if (state.userGeminiApiKey.isBlank()) {
                     aiError = msgMissingKey
                 } else {
@@ -634,6 +636,7 @@ private fun StressTestTab(state: AppState) {
     )
     val msgAiWorking4 = t("جارٍ تحليل الجِدّة والأعطال عبر Gemini…", "Analyse via Gemini…", "Analyzing prior art & failures via Gemini…")
     val msgAiFormat4 = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+    val msgEnterInnovation = t("اكتب ميزة ابتكارك أولاً", "Décrivez d'abord votre innovation", "Describe your innovation first")
     val c = LocalAurora.current
     val score = InventorEngine.stressScore(toD(cost), toD(power), toD(size))
     val scoreColor = if (score >= 70) c.good else if (score >= 40) c.gold else c.bad
@@ -662,7 +665,7 @@ private fun StressTestTab(state: AppState) {
         if (state.isOnlineMode) {
             AuroraButton(t("تحليل الجِدّة والأعطال عبر Gemini", "Analyser via Gemini", "Analyze via Gemini"), {
                 if (innovation.isBlank()) {
-                    aiError = t("اكتب ميزة ابتكارك أولاً", "Décrivez d'abord votre innovation", "Describe your innovation first")
+                    aiError = msgEnterInnovation
                 } else if (state.userGeminiApiKey.isBlank()) {
                     aiError = msgMissingKey
                 } else {

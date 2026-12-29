@@ -671,6 +671,8 @@ private fun AdminLettersTab(state: AppState) {
         "Missing Gemini key — add it via the cloud icon at the top"
     )
     val msgNeedsOnline = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart writing requires Online mode")
+    val msgLetterNeedsOnline = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart drafting requires Online mode")
+    val msgLetterCaseFirst = t("اكتب تفاصيل الحالة أولاً (الدرجات، التواريخ، السبب)", "Décrivez d'abord le cas (notes, dates, motif)", "Describe the case first (grades, dates, reason)")
     val msgLetterWorking = t("جارٍ صياغة الرسالة الرسمية عبر Gemini…", "Rédaction officielle via Gemini…", "Drafting the formal letter via Gemini…")
     val msgLetterFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
     val kinds = listOf(
@@ -689,9 +691,9 @@ private fun AdminLettersTab(state: AppState) {
         Spacer(Modifier.height(8.dp))
         AuroraButton(t("صياغة رسمية ذكية عبر Gemini", "Rédaction officielle IA", "Smart formal draft via Gemini"), {
             if (!state.isOnlineMode) {
-                letterAiError = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart drafting requires Online mode")
+                letterAiError = msgLetterNeedsOnline
             } else if (letterBody.isBlank()) {
-                letterAiError = t("اكتب تفاصيل الحالة أولاً (الدرجات، التواريخ، السبب)", "Décrivez d'abord le cas (notes, dates, motif)", "Describe the case first (grades, dates, reason)")
+                letterAiError = msgLetterCaseFirst
             } else if (state.userGeminiApiKey.isBlank()) {
                 letterAiError = msgMissingKey
             } else {
@@ -1019,6 +1021,9 @@ fun Pitch1275Screen(state: AppState) {
         "Missing Gemini key — add it via the cloud icon at the top"
     )
     val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+    val msgThesisNeedsOnline = t("مساعدة الذكاء الاصطناعي تتطلب وضع أونلاين", "L'assistance IA nécessite le mode en ligne", "AI assistance requires Online mode")
+    val msgJuryNeedsOnline = t("توليد أسئلة اللجنة يتطلب وضع أونلاين", "La génération des questions nécessite le mode en ligne", "Generating jury questions requires Online mode")
+    val msgJuryAnswerFirst = t("اكتب إجابتك أولاً", "Écrivez d'abord votre réponse", "Type your answer first")
     val years = listOf(t("السنة 1", "Année 1", "Year 1"), t("السنة 2", "Année 2", "Year 2"), t("السنة 3", "Année 3", "Year 3"), t("السنة 4", "Année 4", "Year 4"))
 
     fun bmcText(k: String, def: String) = d.bmc[k] ?: def
@@ -1105,7 +1110,7 @@ fun Pitch1275Screen(state: AppState) {
                 Spacer(Modifier.height(10.dp))
                 AuroraButton(t("مساعدة الذكاء الاصطناعي (مشكلة + فرضيات + BMC)", "Assistance IA (problème + hypothèses + BMC)", "AI assistance (problem + hypotheses + BMC)"), {
                     if (!state.isOnlineMode) {
-                        thesisError = t("مساعدة الذكاء الاصطناعي تتطلب وضع أونلاين", "L'assistance IA nécessite le mode en ligne", "AI assistance requires Online mode")
+                        thesisError = msgThesisNeedsOnline
                     } else if (state.userGeminiApiKey.isBlank()) {
                         thesisError = msgMissingKey
                     } else {
@@ -1177,7 +1182,7 @@ fun Pitch1275Screen(state: AppState) {
             Spacer(Modifier.height(8.dp))
             AuroraButton(t("ولّد أسئلة اللجنة عبر Gemini", "Générer les questions du jury via Gemini", "Generate jury questions via Gemini"), {
                 if (!state.isOnlineMode) {
-                    juryError = t("توليد أسئلة اللجنة يتطلب وضع أونلاين", "La génération des questions nécessite le mode en ligne", "Generating jury questions requires Online mode")
+                    juryError = msgJuryNeedsOnline
                 } else if (state.userGeminiApiKey.isBlank()) {
                     juryError = msgMissingKey
                 } else {
@@ -1223,7 +1228,7 @@ fun Pitch1275Screen(state: AppState) {
                         if (state.userGeminiApiKey.isBlank()) {
                             juryError = msgMissingKey
                         } else if (juryAnswers.getOrElse(i) { "" }.isBlank()) {
-                            juryError = t("اكتب إجابتك أولاً", "Écrivez d'abord votre réponse", "Type your answer first")
+                            juryError = msgJuryAnswerFirst
                         } else {
                             juryBusyIdx = i; juryError = null
                             val questionText = q

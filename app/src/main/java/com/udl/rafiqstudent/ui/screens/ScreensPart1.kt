@@ -1399,6 +1399,12 @@ fun ExposeScreen(state: AppState) {
     val editorScope = rememberCoroutineScope()
     var exposeAiBusy by remember { mutableStateOf(false) }
     var exposeAiError by remember { mutableStateOf<String?>(null) }
+    val msgExposeMissingKey = t(
+        "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+        "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+        "Missing Gemini key — add it via the cloud icon at the top"
+    )
+    val msgExposeFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
 
     val styleNames = listOf(
         t("نقاط مركزة", "Points clés", "Focus bullets"),
@@ -1758,11 +1764,7 @@ fun ExposeScreen(state: AppState) {
                 AuroraButton(t("ولّد الشرائح", "Générer", "Generate"), {
                     if (rawText.isBlank()) toast(ctx, msgNoText) else if (state.isOnlineMode) {
                         if (state.userGeminiApiKey.isBlank()) {
-                            exposeAiError = t(
-                                "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
-                                "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
-                                "Missing Gemini key — add it via the cloud icon at the top"
-                            )
+                            exposeAiError = msgExposeMissingKey
                         } else {
                             exposeAiBusy = true; exposeAiError = null
                             editorScope.launch {
@@ -1770,7 +1772,7 @@ fun ExposeScreen(state: AppState) {
                                 exposeAiBusy = false
                                 val built = reply.value
                                 if (built == null) {
-                                    exposeAiError = reply.error ?: t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+                                    exposeAiError = reply.error ?: msgExposeFormat
                                 } else {
                                     state.update { copy(slides = built) }
                                     sel = 0
@@ -2230,6 +2232,7 @@ fun AcademiaScreen(state: AppState) {
                 )
                 val msgResearchWorking = t("جارٍ الصياغة البحثية عبر Gemini…", "Formulation via Gemini…", "Formulating via Gemini…")
                 val msgResearchFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+                val msgResearchTopicFirst = t("اكتب موضوع البحث أولاً", "Écrivez d'abord le sujet", "Type the research topic first")
                 val msgBook = t("تم حجز الاستشارة ✅", "Consultation réservée ✅", "Consultation booked ✅")
                 val msgMissing = t("حدد الموعد والموضوع", "Précisez date et sujet", "Provide date and topic")
 
@@ -2262,7 +2265,7 @@ fun AcademiaScreen(state: AppState) {
                         if (!state.isOnlineMode) {
                             researchError = msgResearchNeedsOnline
                         } else if (researchTopic.isBlank()) {
-                            researchError = t("اكتب موضوع البحث أولاً", "Écrivez d'abord le sujet", "Type the research topic first")
+                            researchError = msgResearchTopicFirst
                         } else if (state.userGeminiApiKey.isBlank()) {
                             researchError = msgResearchMissingKey
                         } else {
