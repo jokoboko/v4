@@ -30,21 +30,7 @@ jobs:
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run unit tests
-        id: test
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee test.log
-      - name: Surface test failure details
-        if: ${{ steps.test.outcome == 'failure' }}
-        run: |
-          set +e
-          echo "::error::SUMMARY $(grep -E 'FAILED' test.log | grep -v '> Task' | head -n 6 | tr '\n' ';' | cut -c1-240)"
-          echo "::error::ERRS $(grep -E '^e: ' test.log | head -n 3 | tr '\n' ';' | cut -c1-320)"
-          for x in app/build/test-results/testDebugUnitTest/*.xml; do
-            grep -oE '<(failure|error) message="[^"]{0,240}' "$x" | head -n 4 | while IFS= read -r l; do echo "::error::MSG $l"; done
-          done
-          exit 1
+        run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build debug APK (repo Gradle wrapper)
         run: ./gradlew assembleDebug --stacktrace --no-daemon
