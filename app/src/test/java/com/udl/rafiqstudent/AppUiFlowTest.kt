@@ -136,15 +136,28 @@ class AppUiFlowTest {
 
     @Test
     fun competenceTest_manualSpecialty_enablesStartWithoutPresetChips() {
-        enterWorkspaceOffline()
+        // The competence flow is Online-only (AI-generated questions; in
+        // Offline mode the setup branch shows a "requires online" card and
+        // no start button at all). Enter the workspace in Online mode with
+        // a dummy key instead of going through the first-launch gate.
+        assertTrue(state.setOnlineMode("AIzaFakeKeyForUiTest"))
+        composeRule.setContent { RafiqApp(state) }
+        composeRule.waitForIdle()
         tapNodeWithText("التربصات")
         composeRule.onNodeWithText("التربصات والكفاءات").assertExists()
         tapNodeWithText("ابدأ • Start")
         tapNodeWithText("اختبار الكفاءة")
 
+        fun awaitCond(name: String, cond: () -> Boolean) {
+            try {
+                composeRule.waitUntil(timeoutMillis = 10_000) { cond() }
+            } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+                throw AssertionError("awaitCond[$name] timed out")
+            }
+        }
         // The pager/tab-switch composition can lag under Robolectric: wait
         // until the competence form (field) is actually composed.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        awaitCond("fieldExists") {
             composeRule.onAllNodesWithTag("specialtyField", useUnmergedTree = true)
                 .fetchSemanticsNodes().size == 1
         }
@@ -164,7 +177,7 @@ class AppUiFlowTest {
         }
         // Disabled start button: composed, but no OnClick action while the
         // specialty is blank (poll: composition timing varies under Robolectric).
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        awaitCond("startDisabled") {
             val nodes = composeRule.onAllNodesWithTag("startCompetenceBtn", useUnmergedTree = true)
                 .fetchSemanticsNodes()
             nodes.size == 1 && !nodes[0].config.contains(SemanticsActions.OnClick)
@@ -172,7 +185,7 @@ class AppUiFlowTest {
         composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true)
             .performTextReplacement("إدارة الموارد البشرية")
         // Typing the specialty enables Start (button gains its OnClick action).
-        composeRule.waitUntil(timeoutMillis = 10_000) { startBtnHasOnClick() }
+        awaitCond("startEnabled") { startBtnHasOnClick() }
     }
 
     @Test
