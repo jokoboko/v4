@@ -29,8 +29,15 @@ jobs:
       - name: Install Android SDK 35 (compileSdk for Haze 1.5.2)
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK (repo Gradle wrapper)
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+      - name: Build debug APK (repo Gradle wrapper) [temp diagnostics]
+        run: |
+          ./gradlew assembleDebug --stacktrace --no-daemon > /tmp/build.log 2>&1
+          code=$?
+          echo "GRADLE_EXIT=$code"
+          grep -E "^e: " /tmp/build.log | sed -E 's#^e: file://.*/v4/v4/(.*\.kt):([0-9]+):([0-9]+): (.*)#::error::file=\1,line=\2,col=\3::\4#' | head -n 40
+          grep -E "FAILED|What went wrong|Could not resolve|not found|ncompatible|requires |Minimum supported|error:|Execution failed|A failure occurred" /tmp/build.log | head -n 30 | sed 's/^/::error::/'
+          tail -n 60 /tmp/build.log
+          exit $code
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
