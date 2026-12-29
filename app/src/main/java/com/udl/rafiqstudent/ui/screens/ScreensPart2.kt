@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Map
@@ -94,6 +95,8 @@ import com.udl.rafiqstudent.ui.theme.ProgressBar
 import com.udl.rafiqstudent.ui.theme.RoleNote
 import com.udl.rafiqstudent.ui.theme.ScreenHeader
 import com.udl.rafiqstudent.ui.theme.specularTopEdge
+import com.udl.rafiqstudent.ui.theme.AiErrorBanner
+import com.udl.rafiqstudent.ui.theme.AiLoadingRow
 import com.udl.rafiqstudent.ui.theme.SectionTitle
 import com.udl.rafiqstudent.ui.theme.Txt
 import com.udl.rafiqstudent.ui.theme.copyToClipboard
@@ -148,6 +151,17 @@ fun MarketScreen(state: AppState) {
     val msgBookedEscrow = t("🔒 تم الحجز عبر الأمين", "🔒 Réservé en escrow", "🔒 Booked via escrow")
     val msgReleased = t("✅ تم إطلاق الدفع", "✅ Versement libéré", "✅ Payment released")
     val msgEnterItem = t("أدخل العنصر", "Décrivez", "Enter the item")
+    val marketScope = rememberCoroutineScope()
+    var marketAiBusy by remember { mutableStateOf(false) }
+    var marketAiError by remember { mutableStateOf<String?>(null) }
+    val msgMissingKey = t(
+        "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+        "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+        "Missing Gemini key — add it via the cloud icon at the top"
+    )
+    val msgNeedsOnline = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart writing requires Online mode")
+    val msgMarketWorking = t("جارٍ الصياغة الذكية عبر Gemini…", "Rédaction IA via Gemini…", "Smart writing via Gemini…")
+    val msgMarketFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
 
     fun buy(item: MarketItem) {
         if (item.mine && role == AppRole.STUDENT) { toast(ctx, msgOwn); return }
@@ -191,6 +205,9 @@ fun MarketScreen(state: AppState) {
                 }, Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
+
+        if (marketAiBusy) AiLoadingRow(msgMarketWorking, Modifier.padding(vertical = 4.dp))
+        marketAiError?.let { AiErrorBanner(it, Modifier.padding(vertical = 4.dp)) }
 
         items.forEach { item ->
             val owned = item.id in d.purchased
@@ -238,6 +255,28 @@ fun MarketScreen(state: AppState) {
                 Spacer(Modifier.height(6.dp))
                 AField(body, { body = it }, t("المحتوى الكامل", "Contenu complet", "Full content"), singleLine = false, minLines = 5)
                 Dim(t("ستحصل على ${p * 80 / 100} دج (80%) والمنصة ${p * 20 / 100} دج (20%)", "Vous recevez ${p * 80 / 100} DA (80%)", "You receive ${p * 80 / 100} DZD (80%), platform ${p * 20 / 100} DZD (20%)"), Modifier.padding(top = 6.dp))
+                AuroraButton(t("صياغة ذكية بالـ AI", "Rédaction IA", "Smart AI wording"), {
+                    if (!state.isOnlineMode) {
+                        marketAiError = msgNeedsOnline
+                    } else if (state.userGeminiApiKey.isBlank()) {
+                        marketAiError = msgMissingKey
+                    } else {
+                        marketAiBusy = true; marketAiError = null
+                        marketScope.launch {
+                            val reply = GeminiClient.suggestListingOutcome(state.userGeminiApiKey, "a study summary sold as a document", title, body, price)
+                            marketAiBusy = false
+                            val sugg = reply.value
+                            if (sugg == null) {
+                                marketAiError = reply.error ?: msgMarketFormat
+                            } else {
+                                if (sugg.title.isNotBlank()) title = sugg.title
+                                if (sugg.description.isNotBlank()) body = sugg.description
+                                if (sugg.priceDzd > 0) price = sugg.priceDzd.toString()
+                            }
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !marketAiBusy)
+                Spacer(Modifier.height(8.dp))
                 AuroraButton(t("نشر", "Publier", "Publish"), {
                     if (title.isBlank() || body.isBlank() || p <= 0) toast(ctx, msgMissing) else {
                         val author = if (role == AppRole.SUPERVISOR) d.supervisorName.ifBlank { role.ar } else d.studentName.ifBlank { role.ar }
@@ -272,6 +311,27 @@ fun MarketScreen(state: AppState) {
                 Spacer(Modifier.height(6.dp))
                 ChipRow(gigCats, gigCatIdx, { gigCatIdx = it })
                 Spacer(Modifier.height(6.dp))
+                AuroraButton(t("صياغة ذكية بالـ AI", "Rédaction IA", "Smart AI wording"), {
+                    if (!state.isOnlineMode) {
+                        marketAiError = msgNeedsOnline
+                    } else if (state.userGeminiApiKey.isBlank()) {
+                        marketAiError = msgMissingKey
+                    } else {
+                        marketAiBusy = true; marketAiError = null
+                        marketScope.launch {
+                            val reply = GeminiClient.suggestListingOutcome(state.userGeminiApiKey, "a student micro-gig service (category: " + gigCats[gigCatIdx] + ")", gigTitle, "", gigPrice)
+                            marketAiBusy = false
+                            val sugg = reply.value
+                            if (sugg == null) {
+                                marketAiError = reply.error ?: msgMarketFormat
+                            } else {
+                                if (sugg.title.isNotBlank()) gigTitle = sugg.title
+                                if (sugg.priceDzd > 0) gigPrice = sugg.priceDzd.toString()
+                            }
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !marketAiBusy)
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { AField(gigPrice, { gigPrice = it }, t("السعر دج", "Prix", "Price"), numeric = true) }
                     AuroraButton(t("نشر", "Publier", "Publish"), {
@@ -373,6 +433,27 @@ fun MarketScreen(state: AppState) {
                 ChipRow(gearKinds, gearKind, { gearKind = it })
                 Spacer(Modifier.height(6.dp))
                 AField(gearNote, { gearNote = it }, t("ملاحظة (حالة/مكان)", "Note", "Note (condition/place)"))
+                Spacer(Modifier.height(8.dp))
+                AuroraButton(t("صياغة ذكية بالـ AI", "Rédaction IA", "Smart AI wording"), {
+                    if (!state.isOnlineMode) {
+                        marketAiError = msgNeedsOnline
+                    } else if (state.userGeminiApiKey.isBlank()) {
+                        marketAiError = msgMissingKey
+                    } else {
+                        marketAiBusy = true; marketAiError = null
+                        marketScope.launch {
+                            val reply = GeminiClient.suggestListingOutcome(state.userGeminiApiKey, "a free/symbolic university gear exchange ad (kind: " + gearKinds[gearKind] + ")", gearItem, gearNote, "")
+                            marketAiBusy = false
+                            val sugg = reply.value
+                            if (sugg == null) {
+                                marketAiError = reply.error ?: msgMarketFormat
+                            } else {
+                                if (sugg.title.isNotBlank()) gearItem = sugg.title
+                                if (sugg.description.isNotBlank()) gearNote = sugg.description
+                            }
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !marketAiBusy)
                 Spacer(Modifier.height(8.dp))
                 AuroraButton(t("نشر الإعلان", "Publier", "Publish ad"), {
                     if (gearItem.isBlank()) Toast.makeText(ctx, msgEnterItem, Toast.LENGTH_SHORT).show() else {
@@ -580,6 +661,18 @@ private fun AdminLettersTab(state: AppState) {
     var letterKind by remember { mutableIntStateOf(0) }
     var letterBody by remember { mutableStateOf("") }
     var letterTo by remember { mutableStateOf("") }
+    var aiLetter by remember { mutableStateOf("") }
+    var letterAiBusy by remember { mutableStateOf(false) }
+    var letterAiError by remember { mutableStateOf<String?>(null) }
+    val letterScope = rememberCoroutineScope()
+    val msgMissingKey = t(
+        "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+        "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+        "Missing Gemini key — add it via the cloud icon at the top"
+    )
+    val msgNeedsOnline = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart writing requires Online mode")
+    val msgLetterWorking = t("جارٍ صياغة الرسالة الرسمية عبر Gemini…", "Rédaction officielle via Gemini…", "Drafting the formal letter via Gemini…")
+    val msgLetterFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
     val kinds = listOf(
         t("طلب طعن", "Demande de recours", "Grade appeal"),
         t("طلب عطلة أكاديمية", "Demande de congé", "Academic leave"),
@@ -592,8 +685,40 @@ private fun AdminLettersTab(state: AppState) {
         Spacer(Modifier.height(8.dp))
         AField(letterTo, { letterTo = it }, t("إلى: (الأستاذ/الإدارة)", "À : (superviseur / direction)", "To (supervisor / administration)"))
         Spacer(Modifier.height(6.dp))
-        AField(letterBody, { letterBody = it }, t("الموضوع / نص الرسالة", "Objet / corps", "Subject / body"), singleLine = false, minLines = 6)
+        AField(letterBody, { letterBody = it }, t("تفاصيل الحالة: الدرجات، التواريخ، السبب…", "Détails du cas : notes, dates, motif…", "Case details: grades, dates, reason…"), singleLine = false, minLines = 6)
         Spacer(Modifier.height(8.dp))
+        AuroraButton(t("صياغة رسمية ذكية عبر Gemini", "Rédaction officielle IA", "Smart formal draft via Gemini"), {
+            if (!state.isOnlineMode) {
+                letterAiError = t("الصياغة الذكية تتطلب وضع أونلاين", "La rédaction IA nécessite le mode en ligne", "Smart drafting requires Online mode")
+            } else if (letterBody.isBlank()) {
+                letterAiError = t("اكتب تفاصيل الحالة أولاً (الدرجات، التواريخ، السبب)", "Décrivez d'abord le cas (notes, dates, motif)", "Describe the case first (grades, dates, reason)")
+            } else if (state.userGeminiApiKey.isBlank()) {
+                letterAiError = msgMissingKey
+            } else {
+                letterAiBusy = true; letterAiError = null
+                letterScope.launch {
+                    val outLang = if (lang == AppLang.FR) "French" else "Arabic"
+                    val prompt = "You are an Algerian university administrator drafting an official letter. " +
+                        "Letter type: " + kinds[letterKind] + ". Addressed to: " + letterTo.ifBlank { "(the competent administration)" } + ". " +
+                        "Student: " + d.studentName.ifBlank { "(student)" } + ", matricule " + d.matricule + ", faculty " + d.faculty +
+                        ", specialty " + d.specialty + ", level " + d.level + ", supervisor " + d.supervisorName.ifBlank { "-" } + ". " +
+                        "Case details from the student: " + letterBody.trim() + ". " +
+                        "Write the COMPLETE formal letter in " + outLang + " (university header line, addressee, subject, respectful body in proper administrative style using the exact grades/dates/reason given, polite closing, signature placeholder). " +
+                        "Do not invent grades or dates that are not above."
+                    val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 2048)
+                    letterAiBusy = false
+                    val text = outcome.text
+                    if (text.isNullOrBlank()) letterAiError = outcome.error ?: msgLetterFormat else aiLetter = text.trim()
+                }
+            }
+        }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !letterAiBusy)
+        if (letterAiBusy) AiLoadingRow(msgLetterWorking, Modifier.padding(top = 10.dp))
+        letterAiError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+        if (aiLetter.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Txt(aiLetter, size = 13.sp)
+            Spacer(Modifier.height(10.dp))
+        }
         val letterBodyAR = when (letterKind) {
             0 -> "المكتب الجامعي الرئيسي\n\nإلى حضرة لجنة الطعون\n\nالمُقدم الغزير السيد ${d.studentName.ifBlank { "—" }}\nالموضوع: رفع دعوى طعن على نتائجه\n${letterBody}"
             1 -> "المكتب الجامعي الرئيسي\n\nإلى حضرة مدير الجامعة\n\nالمُقدم اللبيب السيد ${d.studentName.ifBlank { "—" }}\nالموضوع: تقديم طلب عطلة أكاديمية\n${letterBody}"
@@ -608,7 +733,7 @@ private fun AdminLettersTab(state: AppState) {
         }
         AuroraButton(t("🖨️ طباعة A4 (AR/FR)", "🖨️ Imprimer A4", "🖨️ Print A4 (AR/FR)"), {
             if (letterBody.isBlank()) toast(ctx, msgWriteLetter) else {
-                val body = if (lang == AppLang.FR) letterBodyFR else letterBodyAR
+                val body = aiLetter.ifBlank { if (lang == AppLang.FR) letterBodyFR else letterBodyAR }
                 printHtml(ctx, buildAdminLetterHtml(body, kinds[letterKind], d.studentName, lang), "AdminLetter")
             }
         }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
@@ -882,6 +1007,18 @@ fun Pitch1275Screen(state: AppState) {
     val c = LocalAurora.current
     val role = LocalRole.current
     val canEdit = role == AppRole.COMMITTEE || role == AppRole.STUDENT
+    val pitchScope = rememberCoroutineScope()
+    var thesisBusy by remember { mutableStateOf(false) }
+    var thesisError by remember { mutableStateOf<String?>(null) }
+    var methodText by remember { mutableStateOf("") }
+    var methodBusy by remember { mutableStateOf(false) }
+    var methodError by remember { mutableStateOf<String?>(null) }
+    val msgMissingKey = t(
+        "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+        "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+        "Missing Gemini key — add it via the cloud icon at the top"
+    )
+    val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
     val years = listOf(t("السنة 1", "Année 1", "Year 1"), t("السنة 2", "Année 2", "Year 2"), t("السنة 3", "Année 3", "Year 3"), t("السنة 4", "Année 4", "Year 4"))
 
     fun bmcText(k: String, def: String) = d.bmc[k] ?: def
@@ -964,6 +1101,36 @@ fun Pitch1275Screen(state: AppState) {
             Txt(t("المراجع (سطر لكل مرجع)", "Références (un par ligne)", "References (one per line)"), size = 13.sp, weight = FontWeight.Bold, color = c.indigo)
             var refsText by remember(d.thesisRefs) { mutableStateOf(d.thesisRefs.joinToString("\n")) }
             AField(refsText, { v -> refsText = v; state.update { copy(thesisRefs = v.split("\n").map { it.trim() }.filter { it.isNotBlank() }) } }, t("مرجع 1 …", "Référence 1 …", "Reference 1 …"), singleLine = false, minLines = 2)
+            if (canEdit) {
+                Spacer(Modifier.height(10.dp))
+                AuroraButton(t("مساعدة الذكاء الاصطناعي (مشكلة + فرضيات + BMC)", "Assistance IA (problème + hypothèses + BMC)", "AI assistance (problem + hypotheses + BMC)"), {
+                    if (!state.isOnlineMode) {
+                        thesisError = t("مساعدة الذكاء الاصطناعي تتطلب وضع أونلاين", "L'assistance IA nécessite le mode en ligne", "AI assistance requires Online mode")
+                    } else if (state.userGeminiApiKey.isBlank()) {
+                        thesisError = msgMissingKey
+                    } else {
+                        thesisBusy = true; thesisError = null
+                        pitchScope.launch {
+                            val reply = GeminiClient.thesisAssistOutcome(state.userGeminiApiKey, d.thesisTitle, d.thesisProblem, d.thesisHypotheses, d.bmc)
+                            thesisBusy = false
+                            val assist = reply.value
+                            if (assist == null) {
+                                thesisError = reply.error ?: msgAiFormat
+                            } else {
+                                state.update {
+                                    copy(
+                                        thesisProblem = assist.problem.ifBlank { thesisProblem },
+                                        thesisHypotheses = assist.hypotheses.ifEmpty { thesisHypotheses },
+                                        bmc = bmc + assist.bmc
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, enabled = !thesisBusy)
+                if (thesisBusy) AiLoadingRow(t("جارٍ صياغة المشكلة والفرضيات وBMC عبر Gemini…", "Formulation via Gemini…", "Formulating problem, hypotheses & BMC via Gemini…"), Modifier.padding(top = 10.dp))
+                thesisError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+            }
         }
 
         // Team Matcher
@@ -993,13 +1160,57 @@ fun Pitch1275Screen(state: AppState) {
 
         // Defense Jury Simulator
         SectionTitle(t("🧑‍⚖️ محاكي دفاع المذكرة", "🧑‍⚖️ Simulateur de soutenance", "🧑‍⚖️ Thesis Defense Simulator"))
-        val juryQuestions = listOf(
+        val defaultJury = listOf(
             t("ما الهدف من مشكل البحث؟", "Quel est l'objectif du problème ?", "What is the goal of the research problem?"),
             t("كيف تتحقق من صحة الفرضيات؟", "Comment vérifiez-vous les hypothèses ?", "How do you verify the hypotheses?"),
             t("ما النتائج المتوقعة؟", "Quelles sont les retombées attendues ?", "What are the expected results?")
         )
+        var juryQuestions by remember(d.thesisTitle) { mutableStateOf(defaultJury) }
         var juryAnswers by remember(d.thesisProblem, d.thesisHypotheses) { mutableStateOf(listOf("", "", "")) }
         var juryScores by remember(d.thesisProblem, d.thesisHypotheses) { mutableStateOf(listOf(0.0, 0.0, 0.0)) }
+        var juryCritiques by remember { mutableStateOf<List<String>>(emptyList()) }
+        var juryBusyIdx by remember { mutableIntStateOf(-1) }
+        var juryGenBusy by remember { mutableStateOf(false) }
+        var juryError by remember { mutableStateOf<String?>(null) }
+        GlassCard(padding = 12.dp) {
+            Txt(t("🤖 أسئلة لجنة حقيقية مولّدة من مذكرتك", "🤖 Questions du jury générées depuis votre mémoire", "🤖 Jury questions generated from your thesis"), size = 14.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            AuroraButton(t("ولّد أسئلة اللجنة عبر Gemini", "Générer les questions du jury via Gemini", "Generate jury questions via Gemini"), {
+                if (!state.isOnlineMode) {
+                    juryError = t("توليد أسئلة اللجنة يتطلب وضع أونلاين", "La génération des questions nécessite le mode en ligne", "Generating jury questions requires Online mode")
+                } else if (state.userGeminiApiKey.isBlank()) {
+                    juryError = msgMissingKey
+                } else {
+                    juryGenBusy = true; juryError = null
+                    pitchScope.launch {
+                        val prompt = "You are a realistic Algerian thesis defense jury (Decree 1275 context). " +
+                            "Thesis title: \"" + d.thesisTitle + "\". Problem: " + d.thesisProblem +
+                            ". Hypotheses: " + d.thesisHypotheses.joinToString(" | ") + ". " +
+                            "Generate exactly 3 hard, specific jury questions tailored to THIS thesis and hypotheses (methodology, novelty, feasibility, results). " +
+                            "Write in the same language as the title/problem. Reply with only the 3 questions, one per line, no numbering."
+                        val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 1024)
+                        juryGenBusy = false
+                        val raw = outcome.text
+                        if (raw == null) {
+                            juryError = outcome.error ?: msgAiFormat
+                        } else {
+                            val qs = raw.lineSequence().map { it.trim().trimStart('-', '•').trim().replace(Regex("^\\d+[.)]\\s*"), "") }
+                                .filter { it.length > 8 }.take(3).toList()
+                            if (qs.size < 3) {
+                                juryError = msgAiFormat
+                            } else {
+                                juryQuestions = qs
+                                juryAnswers = List(3) { "" }
+                                juryScores = List(3) { 0.0 }
+                                juryCritiques = List(3) { "" }
+                            }
+                        }
+                    }
+                }
+            }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !juryGenBusy)
+            if (juryGenBusy) AiLoadingRow(t("جارٍ توليد أسئلة اللجنة…", "Génération des questions…", "Generating jury questions…"), Modifier.padding(top = 10.dp))
+            juryError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+        }
         val readiness = (juryScores.sum() / 60.0 * 100)
         juryQuestions.forEachIndexed { i, q ->
             GlassCard(padding = 12.dp) {
@@ -1008,11 +1219,51 @@ fun Pitch1275Screen(state: AppState) {
                 AField(juryAnswers[i], { v -> juryAnswers = juryAnswers.mapIndexed { j, a -> if (j == i) v else a }.toList() }, t("اجب لجنة الدفاع...", "Réponse du jury...", "Answer the jury..."), singleLine = false, minLines = 2)
                 Spacer(Modifier.height(6.dp))
                 AuroraButton(t("احكم", "Évaluer", "Judge"), {
-                    val m = readinessOf(juryAnswers[i], d.thesisProblem + " " + d.thesisHypotheses.joinToString(" "))
-                    juryScores = juryScores.mapIndexed { j, s -> if (j == i) m else s }.toList()
-                }, Modifier.fillMaxWidth(), filled = false)
-                if (juryScores[i] > 0) {
+                    if (state.isOnlineMode) {
+                        if (state.userGeminiApiKey.isBlank()) {
+                            juryError = msgMissingKey
+                        } else if (juryAnswers.getOrElse(i) { "" }.isBlank()) {
+                            juryError = t("اكتب إجابتك أولاً", "Écrivez d'abord votre réponse", "Type your answer first")
+                        } else {
+                            juryBusyIdx = i; juryError = null
+                            val questionText = q
+                            val answerText = juryAnswers[i]
+                            pitchScope.launch {
+                                val prompt = "You are a severe but fair thesis defense jury in Algeria. Thesis title: \"" + d.thesisTitle +
+                                    "\". Problem: " + d.thesisProblem + ". Hypotheses: " + d.thesisHypotheses.joinToString(" | ") +
+                                    ". Jury question: " + questionText + ". Candidate answer: " + answerText + ". " +
+                                    "Score the answer from 0 to 20 for accuracy, depth, and use of the thesis's own concepts. " +
+                                    "Reply in the same language as the answer, first line exactly SCORE: <number>, then a short critique: strengths, a gap to fix, and one follow-up question the jury would ask."
+                                val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 1024)
+                                juryBusyIdx = -1
+                                val raw = outcome.text
+                                if (raw == null) {
+                                    juryError = outcome.error ?: msgAiFormat
+                                } else {
+                                    val scoreMatch = Regex("SCORE:\\s*([0-9]+(?:[.,][0-9]+)?)", RegexOption.IGNORE_CASE).find(raw)
+                                    val score = scoreMatch?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()?.coerceIn(0.0, 20.0)
+                                    if (score == null) {
+                                        juryError = msgAiFormat
+                                    } else {
+                                        juryScores = juryScores.mapIndexed { j, s -> if (j == i) score else s }.toList()
+                                        val critique = raw.substringAfter("\n").trim().ifBlank { raw }
+                                        juryCritiques = (0 until 3).map { j -> if (j == i) critique else juryCritiques.getOrElse(j) { "" } }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val m = readinessOf(juryAnswers.getOrElse(i) { "" }, d.thesisProblem + " " + d.thesisHypotheses.joinToString(" "))
+                        juryScores = juryScores.mapIndexed { j, s -> if (j == i) m else s }.toList()
+                    }
+                }, Modifier.fillMaxWidth(), filled = false, enabled = juryBusyIdx != i)
+                if (juryBusyIdx == i) AiLoadingRow(t("جارٍ الحكم على الإجابة عبر Gemini…", "Évaluation via Gemini…", "Judging your answer via Gemini…"), Modifier.padding(top = 8.dp))
+                if (juryScores.getOrElse(i) { 0.0 } > 0) {
                     Pill("${Util.fmt(juryScores[i])}/20", if (juryScores[i] >= 14) c.good else if (juryScores[i] >= 10) c.gold else c.coral)
+                }
+                val critiqueText = juryCritiques.getOrElse(i) { "" }
+                if (critiqueText.isNotBlank()) {
+                    Txt(critiqueText, Modifier.padding(top = 8.dp), 13.sp)
                 }
             }
         }
@@ -1043,6 +1294,39 @@ fun Pitch1275Screen(state: AppState) {
             }
             val passed = validators.count { it.second }
             Dim("$passed / ${validators.size}", Modifier.padding(top = 6.dp))
+        }
+        if (state.isOnlineMode) {
+            GlassCard(padding = 12.dp) {
+                Txt(t("🤖 تدقيق اتساق ذكي (Gemini)", "🤖 Vérification de cohérence IA", "🤖 Smart consistency check (Gemini)"), size = 14.sp, weight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Dim(t("يفحص اتساق المشكلة والفرضيات والمتغيرات، ويصيغ مراجعك بصيغة APA وIEEE الصارمة.", "Vérifie la cohérence problème/hypothèses/variables et formate vos références APA/IEEE.", "Checks problem/hypotheses/variables alignment and formats your references in strict APA/IEEE style."), size = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                AuroraButton(t("تدقيق الاتساق والمراجع عبر Gemini", "Vérifier via Gemini", "Check via Gemini"), {
+                    if (state.userGeminiApiKey.isBlank()) {
+                        methodError = msgMissingKey
+                    } else {
+                        methodBusy = true; methodError = null
+                        pitchScope.launch {
+                            val prompt = "You are a thesis methodology validator. Thesis title: \"" + d.thesisTitle + "\". " +
+                                "Problem statement: " + d.thesisProblem + ". Hypotheses: " + d.thesisHypotheses.joinToString(" | ") +
+                                ". References: " + d.thesisRefs.joinToString(" | ") + ". " +
+                                "1) Check the logical alignment: does each hypothesis answer the problem? Are the variables/concepts consistent? List any misalignment precisely. " +
+                                "2) Rewrite every reference in strict APA 7th style, then separate with a line containing only ===IEEE=== and rewrite them again in IEEE style (numbered [1], [2]...). " +
+                                "Write in the same language as the problem statement. If a reference lacks fields (year/author), keep the information and flag what is missing."
+                            val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 3072)
+                            methodBusy = false
+                            val text = outcome.text
+                            if (text.isNullOrBlank()) methodError = outcome.error ?: msgAiFormat else methodText = text.trim()
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !methodBusy)
+                if (methodBusy) AiLoadingRow(t("جارٍ تدقيق المنهجية والمراجع عبر Gemini…", "Validation via Gemini…", "Validating methodology & references via Gemini…"), Modifier.padding(top = 10.dp))
+                methodError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+                if (methodText.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Txt(methodText, size = 13.sp)
+                }
+            }
         }
         if (d.thesisRefs.isNotEmpty()) {
             GlassCard(padding = 12.dp) {
@@ -1076,6 +1360,25 @@ fun Pitch1275Screen(state: AppState) {
     }
 }
 
+/** Snapshot of the student's current screen inputs, injected as robot context. */
+private fun advisorDataContext(d: AppData): String = buildString {
+    fun line(label: String, value: String) { if (value.isNotBlank()) append(label).append(": ").append(value).append("\n") }
+    line("Student", d.studentName)
+    line("Matricule", d.matricule)
+    line("Faculty", d.faculty)
+    line("Specialty", d.specialty)
+    line("Level", d.level)
+    line("Supervisor", d.supervisorName)
+    line("Company", d.companyName)
+    line("Presentation title", d.presentationTitle)
+    line("Thesis title", d.thesisTitle)
+    line("Thesis problem", d.thesisProblem)
+    if (d.thesisHypotheses.isNotEmpty()) line("Thesis hypotheses", d.thesisHypotheses.joinToString(" | "))
+    if (d.modules.isNotEmpty()) line("Modules", d.modules.joinToString(" | ") { it.name + " (TD " + it.td + ", Exam " + it.exam + ")" })
+    if (d.inventorProjects.isNotEmpty()) line("Inventor projects", d.inventorProjects.joinToString(" | ") { it.title })
+    line("Certificate", d.cert?.let { it.code + " — " + it.score } ?: "")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
@@ -1087,6 +1390,13 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
     val advisorScope = rememberCoroutineScope()
     var aiBusy by remember { mutableStateOf(false) }
     val msgAiThinking = t("جارٍ التفكير عبر Gemini…", "Réflexion via Gemini…", "Thinking via Gemini…")
+    val msgMissingKeyBubble = t(
+        "⚠️ وضع أونلاين مفعّل لكن مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة ثم حاول مجدداً.",
+        "⚠️ Mode en ligne actif mais clé Gemini manquante — ajoutez-la via l'icône nuage en haut puis réessayez.",
+        "⚠️ Online mode is on but the Gemini key is missing — add it via the cloud icon at the top, then try again."
+    )
+    val msgAiErrorPrefix = t("⚠️ خطأ Gemini: ", "⚠️ Erreur Gemini : ", "⚠️ Gemini error: ")
+    val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
     val listState = rememberLazyListState()
 
     val (greeting, suggestions, branchPrompt) = branchContext(dest, state.data, lang)
@@ -1106,19 +1416,24 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
         val question = text.trim()
         messages.add(Pair(true, question))
         input = ""
-        val offline = branchReply(dest, question, state.data, lang) ?: Advisor.reply(question, state.data)
-        if (state.isGeminiReady()) {
+        if (state.isOnlineMode) {
+            // Online mode: real multi-turn Gemini chat. Never substitute the
+            // offline advisor silently — surface the actual error instead.
+            if (state.userGeminiApiKey.isBlank()) {
+                messages.add(Pair(false, msgMissingKeyBubble))
+                return
+            }
+            val history = messages.dropLast(1).toList()
+            val context = "Active screen: " + dest.name + " (" + branchPrompt + ")\n" +
+                "Student's current screen data:\n" + advisorDataContext(state.data)
             aiBusy = true
             advisorScope.launch {
-                val online = GeminiClient.chat(
-                    state.userGeminiApiKey,
-                    "Current branch: $dest. Branch context: $branchPrompt",
-                    question
-                )
+                val outcome = GeminiClient.chatOutcome(state.userGeminiApiKey, context, history, question)
                 aiBusy = false
-                messages.add(Pair(false, online ?: offline))
+                messages.add(Pair(false, outcome.text ?: (msgAiErrorPrefix + (outcome.error ?: msgAiFormat))))
             }
         } else {
+            val offline = branchReply(dest, question, state.data, lang) ?: Advisor.reply(question, state.data)
             messages.add(Pair(false, offline))
         }
     }
@@ -1149,11 +1464,15 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Txt(t("المرشد الجامعي الذكي", "Conseiller intelligent", "Smart university advisor"), size = 17.sp, weight = FontWeight.ExtraBold)
-                    Dim(
-                        if (state.isGeminiReady()) t("متصل بـ Gemini الذكي • وضع أونلاين", "Connecté à Gemini IA • mode en ligne", "Connected to Gemini AI • online mode")
-                        else t("يعمل دون إنترنت • يقرأ بياناتك", "Hors-ligne • lit vos données", "Offline • reads your data"),
-                        size = 11.sp
-                    )
+                    if (state.isOnlineMode && state.userGeminiApiKey.isBlank()) {
+                        Txt(msgMissingKeyBubble, size = 11.sp, weight = FontWeight.Bold, color = c.bad)
+                    } else {
+                        Dim(
+                            if (state.isOnlineMode) t("متصل بـ Gemini الذكي • وضع أونلاين", "Connecté à Gemini IA • mode en ligne", "Connected to Gemini AI • online mode")
+                            else t("يعمل دون إنترنت • يقرأ بياناتك", "Hors-ligne • lit vos données", "Offline • reads your data"),
+                            size = 11.sp
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -1163,7 +1482,7 @@ fun AiAdvisorSheet(state: AppState, dest: Dest, onDismiss: () -> Unit) {
                 }
                 itemsIndexed(messages) { _, m -> Bubble(m.first, m.second) }
             }
-            if (aiBusy) Dim(msgAiThinking, Modifier.padding(bottom = 6.dp), 11.sp)
+            if (aiBusy) AiLoadingRow(msgAiThinking, Modifier.padding(bottom = 6.dp))
             Spacer(Modifier.height(6.dp))
             ChipRow(suggestions, -1, { i -> send(suggestions[i]) })
             Spacer(Modifier.height(6.dp))

@@ -395,7 +395,7 @@ object EligibilityEngine {
 //  Text tools: summary, QCM, presentation builder, citations
 // ═════════════════════════════════════════════════════════════
 
-data class Qcm(val question: String, val options: List<String>, val answer: Int)
+data class Qcm(val question: String, val options: List<String>, val answer: Int, val explanation: String = "")
 
 object TextTools {
     private val stop = setOf(

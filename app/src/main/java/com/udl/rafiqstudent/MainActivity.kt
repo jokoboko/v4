@@ -124,6 +124,8 @@ import com.udl.rafiqstudent.ui.theme.toast
 import com.udl.rafiqstudent.ui.theme.LocalHazeState
 import com.udl.rafiqstudent.ui.theme.liquidGlass
 import com.udl.rafiqstudent.ui.theme.specularTopEdge
+import com.udl.rafiqstudent.ui.theme.AiLoadingRow
+import com.udl.rafiqstudent.domain.GeminiClient
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.abs
@@ -337,7 +339,7 @@ fun RafiqApp(state: AppState) {
                             dest == Dest.HOME -> HomeScreen(state) { enterWorkspace(it) }
                             dest == Dest.INVENTOR -> InventorLabScreen(state, onExportToPresenter = { enterWorkspace(Dest.EXPOSE) })
                             dest == Dest.ACADEMIA -> AcademiaScreen(state)
-                            dest == Dest.INTERNSHIP -> InternshipScreen(state)
+                            dest == Dest.INTERNSHIP -> InternshipScreen(state) { showModeSheet = true }
                             dest == Dest.PITCH -> Pitch1275Screen(state)
                             dest == Dest.EXPOSE -> ExposeScreen(state)
                             dest == Dest.MARKET -> MarketScreen(state)
@@ -570,6 +572,14 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val c = LocalAurora.current
     var keyInput by remember { mutableStateOf(state.userGeminiApiKey) }
+    val modeScope = rememberCoroutineScope()
+    var testBusy by remember { mutableStateOf(false) }
+    var testOk by remember { mutableStateOf<Boolean?>(null) }
+    var testMsg by remember { mutableStateOf("") }
+    val msgTestKeyMissing = t("الصق مفتاح Gemini API الخاص بك أولاً", "Collez d'abord votre clé API Gemini", "Paste your Gemini API key first")
+    val msgTestingKey = t("جارٍ اختبار المفتاح عبر Gemini…", "Test de la clé via Gemini…", "Testing the key via Gemini…")
+    val msgConnected = t("متصل بنجاح ✓", "Connecté avec succès ✓", "Connected successfully ✓")
+    val msgTestFailed = t("فشل الاتصال — تحقق من المفتاح والإنترنت", "Échec de connexion — vérifiez la clé et Internet", "Connection failed — check the key and your connection")
     val msgEnterKey = t("الصق مفتاح Gemini API الخاص بك أولاً", "Collez votre clé API Gemini d'abord", "Paste your own Gemini API key first")
     val msgKeySaved = t("تم حفظ المفتاح ✅", "Clé enregistrée ✅", "Key saved ✅")
     val msgCleared = t("تم مسح المفتاح — وضع أوفلاين", "Clé effacée — mode hors-ligne", "Key cleared — offline mode")
@@ -606,7 +616,7 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = keyInput,
-                onValueChange = { keyInput = it },
+                onValueChange = { keyInput = it; testOk = null; testMsg = "" },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(t("مفتاح Gemini API الخاص بك", "Votre clé API Gemini", "Your Gemini API key"), fontSize = 12.sp, fontFamily = FontFamily.SansSerif) },
                 singleLine = true,
@@ -625,6 +635,34 @@ private fun ModeCards(state: AppState, showClear: Boolean, onDone: () -> Unit) {
                 },
                 Modifier.fillMaxWidth(), Icons.Rounded.ArrowForward, filled = false
             )
+            Spacer(Modifier.height(8.dp))
+            // Test Key: sends "Say OK" with the typed (not yet saved) key.
+            AuroraButton(
+                t("اختبار المفتاح (Test Key)", "Tester la clé (Test Key)", "Test Key"),
+                {
+                    val key = keyInput.trim()
+                    if (key.isEmpty()) {
+                        testOk = false; testMsg = msgTestKeyMissing
+                    } else {
+                        testBusy = true; testOk = null; testMsg = ""
+                        modeScope.launch {
+                            val r = GeminiClient.testKey(key)
+                            testBusy = false
+                            if (r.ok && r.text?.contains("OK", ignoreCase = true) == true) {
+                                testOk = true; testMsg = msgConnected
+                            } else {
+                                testOk = false; testMsg = r.error ?: r.text ?: msgTestFailed
+                            }
+                        }
+                    }
+                },
+                Modifier.fillMaxWidth(), Icons.Rounded.Cloud, filled = false, enabled = !testBusy
+            )
+            if (testBusy) AiLoadingRow(msgTestingKey, Modifier.padding(top = 8.dp))
+            testOk?.let { ok ->
+                Spacer(Modifier.height(8.dp))
+                Txt(testMsg, size = 13.sp, weight = FontWeight.Bold, color = if (ok) c.good else c.bad)
+            }
             Spacer(Modifier.height(8.dp))
             AuroraButton(
                 t("حفظ المفتاح والبدء", "Enregistrer la clé et commencer", "Save key & start"),

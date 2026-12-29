@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -294,6 +295,36 @@ fun Modifier.springPress(
         label = "springPress"
     )
     return graphicsLayer(scaleX = scale, scaleY = scale)
+}
+
+/** Row with a spinner shown while a Gemini call is running (Online mode). */
+@Composable
+fun AiLoadingRow(text: String, modifier: Modifier = Modifier) {
+    val c = LocalAurora.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp), color = c.coral, strokeWidth = 2.5.dp)
+        Spacer(Modifier.width(10.dp))
+        Txt(text, size = 13.sp, color = c.textDim)
+    }
+}
+
+/**
+ * Red error banner for a failed Gemini call in Online mode: shows the actual
+ * HTTP/API error instead of silently substituting offline template content.
+ */
+@Composable
+fun AiErrorBanner(error: String, modifier: Modifier = Modifier) {
+    val c = LocalAurora.current
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier.fillMaxWidth().clip(shape)
+            .background(c.bad.copy(alpha = if (c.dark) 0.16f else 0.10f))
+            .border(1.dp, c.bad.copy(alpha = 0.55f), shape)
+            .specularTopEdge(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.06f))
+            .padding(12.dp)
+    ) {
+        Txt(error, size = 13.sp, color = c.bad)
+    }
 }
 
 @Composable

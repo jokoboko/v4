@@ -41,6 +41,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bookmark
@@ -116,6 +119,7 @@ import com.udl.rafiqstudent.domain.exportExposeToHtml
 import com.udl.rafiqstudent.domain.exportExposeToPptx
 import com.udl.rafiqstudent.domain.exportTextFile
 import com.udl.rafiqstudent.domain.printExposePdf
+import com.udl.rafiqstudent.domain.printHtml
 import com.udl.rafiqstudent.domain.printInternshipRequestA4
 import com.udl.rafiqstudent.ui.theme.AField
 import com.udl.rafiqstudent.ui.theme.AuroraButton
@@ -134,6 +138,9 @@ import com.udl.rafiqstudent.ui.theme.RadarChart
 import com.udl.rafiqstudent.ui.theme.RoleNote
 import com.udl.rafiqstudent.ui.theme.ScreenHeader
 import com.udl.rafiqstudent.ui.theme.springPress
+import com.udl.rafiqstudent.ui.theme.AiErrorBanner
+import com.udl.rafiqstudent.ui.theme.AiLoadingRow
+import com.udl.rafiqstudent.domain.AiCompetenceQuestion
 import com.udl.rafiqstudent.ui.theme.SectionTitle
 import com.udl.rafiqstudent.ui.theme.StatTile
 import com.udl.rafiqstudent.ui.theme.Txt
@@ -577,7 +584,7 @@ private fun QuizRunner(session: QuizSession) {
 }
 
 @Composable
-fun InternshipScreen(state: AppState) {
+fun InternshipScreen(state: AppState, onOpenModeSettings: () -> Unit = {}) {
     val d = state.data
     val ctx = LocalContext.current
     val c = LocalAurora.current
@@ -659,64 +666,237 @@ fun InternshipScreen(state: AppState) {
             }
 
             "test" -> {
-                var trackSel by remember { mutableIntStateOf(0) }
-                var session by remember { mutableStateOf<QuizSession?>(null) }
-                var result by remember { mutableStateOf<QuizResult?>(null) }
-                val s = session
-                LaunchedEffect(s?.finished) {
-                    val ss = session
-                    if (ss != null && ss.finished && result == null) {
-                        val r = ss.result(LmdEngine.annualAverage(d.modules))
-                        result = r
-                        val code = CertEngine.issue(d.matricule, d.studentName, ss.track, r.score)
-                        state.update {
-                            copy(cert = Certificate(code, ss.track, r.score, r.tech, r.sjt, r.digital, r.academic, Util.today()))
+                // ── Competence test: manual free-text specialty, 100% online AI exam ──
+                var specialty by remember { mutableStateOf(d.specialty) }
+                var loading by remember { mutableStateOf(false) }
+                var aiError by remember { mutableStateOf<String?>(null) }
+                var question by remember { mutableStateOf<AiCompetenceQuestion?>(null) }
+                var questionTier by remember { mutableIntStateOf(1) }
+                var selected by remember { mutableStateOf<Int?>(null) }
+                var tier by remember { mutableIntStateOf(1) }
+                var streak by remember { mutableIntStateOf(0) }
+                var answered by remember { mutableIntStateOf(0) }
+                var correctCount by remember { mutableIntStateOf(0) }
+                var earned by remember { mutableStateOf(0.0) }
+                var possible by remember { mutableStateOf(0.0) }
+                var history by remember { mutableStateOf<List<String>>(emptyList()) }
+                var finished by remember { mutableStateOf(false) }
+                var finalScore by remember { mutableStateOf(0.0) }
+                val examScope = rememberCoroutineScope()
+                val totalQ = 9
+                val msgMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgNeedOnline = t(
+                    "اختبار الكفاءة بتخصص مخصص يتطلب وضع أونلاين",
+                    "Le test par spécialité personnalisée nécessite le mode en ligne",
+                    "The custom-specialty competence test requires Online Mode"
+                )
+                val msgNeedSpecialty = t("اكتب تخصصك أو الدور الوظيفي المستهدف أولاً", "Écrivez d'abord votre spécialité ou le poste visé", "Type your specialty or target job role first")
+                val msgGenerating = t("جارٍ توليد سؤال في تخصصك عبر Gemini…", "Génération d'une question via Gemini…", "Generating a question in your specialty via Gemini…")
+                val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+
+                val tierNames = listOf(
+                    t("Tier 1: مبتدئ", "Tier 1: Débutant", "Tier 1: Beginner"),
+                    t("Tier 2: متوسط", "Tier 2: Intermédiaire", "Tier 2: Intermediate"),
+                    t("Tier 3: متقدم", "Tier 3: Avancé", "Tier 3: Advanced")
+                )
+                fun tierName(t: Int) = tierNames[t.coerceIn(1, 3) - 1]
+                fun tierPoints(t: Int) = when (t) { 1 -> 1.0; 2 -> 1.5; else -> 2.0 }
+
+                fun fetchNext() {
+                    when {
+                        specialty.isBlank() -> aiError = msgNeedSpecialty
+                        !state.isOnlineMode -> aiError = msgNeedOnline
+                        state.userGeminiApiKey.isBlank() -> aiError = msgMissingKey
+                        else -> {
+                            loading = true; aiError = null; selected = null
+                            val askedTier = tier
+                            val askedHistory = history
+                            examScope.launch {
+                                val reply = GeminiClient.competenceQuestionOutcome(
+                                    state.userGeminiApiKey, specialty.trim(), askedTier, askedHistory
+                                )
+                                loading = false
+                                val q = reply.value
+                                if (q == null) {
+                                    aiError = reply.error ?: msgAiFormat
+                                } else {
+                                    question = q
+                                    questionTier = askedTier
+                                    history = history + q.question
+                                }
+                            }
                         }
                     }
                 }
-                if (s == null) {
-                    GlassCard {
-                        Txt(t("اختر مسارك", "Choisissez votre filière", "Choose your track"), size = 16.sp, weight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        ChipRow(trackNames.map { it.substringBefore("(").trim().take(24) }, trackSel, { trackSel = it })
-                        Dim(trackNames[trackSel], Modifier.padding(top = 8.dp))
-                        Dim(t("9 أسئلة علمية • 45 ثانية لكل سؤال • صعوبة تكيفية", "9 questions • 45 s chacune • difficulté adaptative", "9 questions • 45 s each • adaptive difficulty"), Modifier.padding(top = 4.dp))
-                        Txt("Score = 0.40×Tech + 0.30×SJT + 0.20×Digital + 0.10×Academic", Modifier.padding(top = 8.dp), 12.sp, color = c.gold)
-                        AuroraButton(t("ابدأ الاختبار", "Commencer", "Start test"), {
-                            result = null
-                            session = QuizSession(trackSel)
-                        }, Modifier.fillMaxWidth().padding(top = 12.dp), Icons.Rounded.Timer)
+
+                fun answerOption(idx: Int) {
+                    val q = question ?: return
+                    if (selected != null) return
+                    selected = idx
+                    val ok = idx == q.correctIndex
+                    val pts = tierPoints(questionTier)
+                    possible += pts
+                    if (ok) { earned += pts; correctCount++ }
+                    answered++
+                    if (ok) {
+                        streak++
+                        if (streak >= 2) { tier = (tier + 1).coerceAtMost(3); streak = 0 }
+                    } else {
+                        streak = 0
+                        tier = (tier - 1).coerceAtLeast(1)
                     }
-                } else if (!s.finished) {
-                    QuizRunner(s)
-                } else {
-                    val r = result
-                    if (r != null) {
-                        GlassCard {
-                            Txt(t("🎉 النتيجة الموزونة", "🎉 Score pondéré", "🎉 Weighted score"), size = 16.sp, weight = FontWeight.Bold)
-                            Txt(Util.fmt2(r.score) + " / 100", Modifier.padding(top = 4.dp), 34.sp, FontWeight.ExtraBold, color = c.coral)
-                            val axes = listOf(
-                                t("التقني", "Technique", "Technical") to r.tech,
-                                t("المواقف", "SJT", "SJT") to r.sjt,
-                                t("الرقمي", "Numérique", "Digital") to r.digital,
-                                t("الأكاديمي", "Académique", "Academic") to r.academic
-                            )
-                            axes.forEach { (name, v) ->
-                                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Txt(name, Modifier.width(90.dp), 12.sp)
-                                    ProgressBar((v / 100.0).toFloat(), Modifier.weight(1f))
-                                    Txt(Util.fmt(v), Modifier.width(40.dp), 12.sp, align = TextAlign.End)
+                }
+
+                fun finishExam() {
+                    val score = if (possible > 0) earned / possible * 100.0 else 0.0
+                    val academic = if (answered > 0) correctCount.toDouble() / answered * 100.0 else 0.0
+                    finalScore = score
+                    // Single-domain AI exam: overall score reported across the certificate axes.
+                    val code = CertEngine.issue(d.matricule, d.studentName, -1, score)
+                    state.update {
+                        copy(
+                            specialty = specialty.trim(),
+                            cert = Certificate(code, -1, score, score, score, score, academic, Util.today())
+                        )
+                    }
+                    finished = true
+                }
+
+                if (finished) {
+                    GlassCard {
+                        Txt(t("🎉 النتيجة النهائية", "🎉 Résultat final", "🎉 Final result"), size = 16.sp, weight = FontWeight.Bold)
+                        Txt(Util.fmt2(finalScore) + " / 100", Modifier.padding(top = 4.dp), 34.sp, FontWeight.ExtraBold, color = c.coral)
+                        Txt("${specialty.trim()} • $correctCount/$answered • ${tierName(tier)}", Modifier.padding(top = 4.dp), 13.sp, color = c.textDim)
+                        Dim(t("تم إصدار شهادة الكفاءة وحفظها. انتقل إلى «شهادتي وطلبي».", "Certificat émis et enregistré.", "Certificate issued and saved. Open 'My certificate & request'."), Modifier.padding(top = 8.dp))
+                        AuroraButton(t("إعادة الاختبار", "Refaire", "Retake"), {
+                            finished = false; question = null; selected = null; aiError = null
+                            tier = 1; streak = 0; answered = 0; correctCount = 0
+                            earned = 0.0; possible = 0.0; history = emptyList(); finalScore = 0.0
+                        }, Modifier.fillMaxWidth().padding(top = 8.dp), filled = false)
+                    }
+                } else if (question == null) {
+                    GlassCard {
+                        Txt(t("اختبار الكفاءة — تخصصك أنت من يحدده", "Test de compétence — votre spécialité", "Competence test — your specialty"), size = 16.sp, weight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        AField(specialty, { specialty = it }, t("اكتب تخصصك أو الدور الوظيفي المستهدف (مثال: إدارة الموارد البشرية)", "Écrivez votre spécialité ou le poste visé (ex. RH)", "Type your specialty or target job role (e.g. Human Resources)"), singleLine = false, minLines = 2)
+                        Spacer(Modifier.height(8.dp))
+                        if (!state.isOnlineMode) {
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(c.gold.copy(alpha = 0.14f))
+                                    .border(1.dp, c.gold.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Txt(msgNeedOnline, size = 14.sp, weight = FontWeight.Bold, color = c.gold)
+                                    Dim(t("الأسئلة تُولَّد خصيصاً لتخصصك المكتوب عبر Gemini — فعّل وضع أونلاين بمفتاحك الشخصي للبدء.", "Les questions sont générées pour votre spécialité via Gemini — activez le mode en ligne avec votre clé personnelle.", "Questions are generated for your typed specialty via Gemini — enable Online mode with your personal key to start."), Modifier.padding(top = 4.dp))
                                 }
                             }
-                            Dim(t("تم إصدار شهادة الكفاءة وحفظها. انتقل إلى «شهادتي وطلبي».", "Certificat émis et enregistré.", "Certificate issued and saved."), Modifier.padding(top = 8.dp))
-                            AuroraButton(t("إعادة الاختبار", "Refaire", "Retake"), { session = null; result = null }, Modifier.fillMaxWidth().padding(top = 8.dp), filled = false)
+                            Spacer(Modifier.height(10.dp))
+                            AuroraButton(t("فتح إعدادات المفتاح (وضع أونلاين)", "Ouvrir les réglages de la clé (mode en ligne)", "Open key settings (Online mode)"), { onOpenModeSettings() }, Modifier.fillMaxWidth(), Icons.Rounded.Cloud)
+                        } else {
+                            Dim(t("Tier 1: مبتدئ → Tier 2: متوسط → Tier 3: متقدم • إجابتان صحيحتان متتاليتان تصعدان المستوى، والخطأ ينزل مستوى • 9 أسئلة من Gemini", "Tier 1 débutant → Tier 2 intermédiaire → Tier 3 avancé • 9 questions Gemini", "Tier 1 Beginner → Tier 2 Intermediate → Tier 3 Advanced • 9 Gemini questions"), size = 12.sp)
+                            Spacer(Modifier.height(10.dp))
+                            if (loading) {
+                                AiLoadingRow(msgGenerating, Modifier.padding(bottom = 8.dp))
+                            } else {
+                                AuroraButton(t("بدء الاختبار", "Commencer le test", "Start test"), { fetchNext() }, Modifier.fillMaxWidth(), Icons.Rounded.Timer, enabled = specialty.isNotBlank())
+                            }
                         }
+                        aiError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+                    }
+                } else {
+                    val q = question!!
+                    GlassCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Pill("${t("السؤال", "Question", "Question")} ${answered + 1}/$totalQ", c.indigo)
+                            Spacer(Modifier.width(8.dp))
+                            Pill(tierName(questionTier), if (questionTier == 1) c.good else if (questionTier == 2) c.gold else c.bad)
+                            Spacer(Modifier.weight(1f))
+                            Pill(specialty.trim().take(20), c.coral)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        ProgressBar(answered / totalQ.toFloat())
+                        Spacer(Modifier.height(12.dp))
+                        Txt(q.question, size = 16.sp, weight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        q.options.forEachIndexed { i, opt ->
+                            val chosen = selected == i
+                            val isCorrect = i == q.correctIndex
+                            val bg = when {
+                                selected != null && isCorrect -> c.good.copy(alpha = 0.18f)
+                                selected != null && chosen -> c.bad.copy(alpha = 0.18f)
+                                else -> c.border.copy(alpha = 0.35f)
+                            }
+                            val edge = when {
+                                selected != null && isCorrect -> c.good
+                                selected != null && chosen -> c.bad
+                                else -> c.border
+                            }
+                            Box(
+                                Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(bg)
+                                    .border(1.5.dp, edge, RoundedCornerShape(14.dp))
+                                    .clickable(enabled = selected == null) { answerOption(i) }.padding(12.dp)
+                            ) {
+                                Txt(opt, size = 14.sp)
+                            }
+                        }
+                        if (selected != null) {
+                            val ok = selected == q.correctIndex
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(if (ok) c.good.copy(alpha = 0.13f) else c.bad.copy(alpha = 0.13f))
+                                    .border(1.dp, if (ok) c.good else c.bad, RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Column {
+                                    Txt(
+                                        if (ok) t("✅ إجابة صحيحة", "✅ Bonne réponse", "✅ Correct answer")
+                                        else t("❌ إجابة خاطئة — الصحيحة: ${q.options[q.correctIndex]}", "❌ Mauvaise réponse — correcte : ${q.options[q.correctIndex]}", "❌ Wrong answer — correct: ${q.options[q.correctIndex]}"),
+                                        size = 14.sp, weight = FontWeight.Bold, color = if (ok) c.good else c.bad
+                                    )
+                                    if (q.explanation.isNotBlank()) {
+                                        Txt(q.explanation, Modifier.padding(top = 4.dp), 13.sp)
+                                    }
+                                    Dim("${tierName(tier)} ← ${t("المستوى التالي", "Prochain niveau", "Next tier")}", Modifier.padding(top = 6.dp), 11.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            if (loading) {
+                                AiLoadingRow(msgGenerating)
+                            } else if (answered >= totalQ) {
+                                AuroraButton(t("إنهاء وعرض النتيجة", "Terminer et voir le résultat", "Finish and see result"), { finishExam() }, Modifier.fillMaxWidth(), Icons.Rounded.Check)
+                            } else {
+                                AuroraButton(t("السؤال التالي", "Question suivante", "Next question"), { fetchNext() }, Modifier.fillMaxWidth(), Icons.Rounded.ArrowForward)
+                            }
+                        }
+                        aiError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
                     }
                 }
             }
 
             "cert" -> {
                 val cert = d.cert
+                var letterCompany by remember { mutableStateOf(d.companyName) }
+                var letterRole by remember { mutableStateOf("") }
+                var letterText by remember { mutableStateOf("") }
+                var letterBusy by remember { mutableStateOf(false) }
+                var letterError by remember { mutableStateOf<String?>(null) }
+                val letterScope = rememberCoroutineScope()
+                val msgLetterMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgLetterFields = t("اكتب الشركة والمنصب المستهدف", "Écrivez l'entreprise et le poste visé", "Fill the company and target role")
+                val msgLetterWorking = t("جارٍ صياغة خطاب التحفيز عبر Gemini…", "Rédaction de la lettre via Gemini…", "Drafting your motivation letter via Gemini…")
+                val msgLetterFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
                 if (role == AppRole.SUPERVISOR) {
                     GlassCard {
                         AField(d.supervisorName, { v -> state.update { copy(supervisorName = v) } }, t("اسمك كأستاذ مشرف (يظهر في الطلب)", "Votre nom d'encadreur", "Your supervisor name"))
@@ -732,7 +912,7 @@ fun InternshipScreen(state: AppState) {
                             Txt(t("شهادة كفاءة موثقة", "Certificat vérifié", "Verified certificate"), size = 16.sp, weight = FontWeight.Bold)
                         }
                         Txt(cert.code, Modifier.padding(top = 8.dp), 14.sp, FontWeight.Bold, color = c.gold)
-                        Dim(trackNames.getOrElse(cert.track) { "" } + " • " + cert.date)
+                        Dim(trackNames.getOrElse(cert.track) { d.specialty } + " • " + cert.date)
                         Txt(Util.fmt2(cert.score) + " / 100", Modifier.padding(top = 4.dp), 28.sp, FontWeight.ExtraBold, color = c.coral)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             AuroraButton(t("نسخ الرمز", "Copier", "Copy"), { copyToClipboard(ctx, cert.code); toast(ctx, "✓") }, Modifier.weight(1f), Icons.Rounded.ContentCopy, filled = false)
@@ -750,6 +930,55 @@ fun InternshipScreen(state: AppState) {
                             INSTITUTION_BENCHMARK.map { (it / 100.0).toFloat() },
                             Modifier.fillMaxWidth().height(260.dp)
                         )
+                    }
+                    if (state.isOnlineMode) {
+                        GlassCard {
+                            Txt(t("✉️ خطاب تحفيز ذكي (Gemini)", "✉️ Lettre de motivation IA", "✉️ AI motivation letter"), size = 15.sp, weight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            AField(letterCompany, { letterCompany = it }, t("الشركة المستهدفة", "Entreprise cible", "Target company"))
+                            Spacer(Modifier.height(6.dp))
+                            AField(letterRole, { letterRole = it }, t("المنصب / موضوع التربص", "Poste / sujet du stage", "Role / internship subject"))
+                            Spacer(Modifier.height(10.dp))
+                            AuroraButton(t("صياغة خطاب التحفيز", "Rédiger la lettre", "Draft motivation letter"), {
+                                if (letterCompany.isBlank() || letterRole.isBlank()) {
+                                    letterError = msgLetterFields
+                                } else if (state.userGeminiApiKey.isBlank()) {
+                                    letterError = msgLetterMissingKey
+                                } else {
+                                    letterBusy = true; letterError = null
+                                    letterScope.launch {
+                                        val langName = if (lang == AppLang.FR) "French" else "Arabic"
+                                        val prompt = "You are an Algerian university internship officer. Write a formal, ready-to-print " +
+                                            "motivation letter in " + langName + " for this student, followed by a short technical annex.\n" +
+                                            "Student: " + d.studentName.ifBlank { "(name on file)" } + ", matricule " + d.matricule +
+                                            ", faculty " + d.faculty + ", specialty " + d.specialty + ", level " + d.level +
+                                            ", supervisor " + d.supervisorName.ifBlank { "(supervisor)" } + ".\n" +
+                                            "Target company: " + letterCompany.trim() + ". Role/subject: " + letterRole.trim() + ".\n" +
+                                            "Structure: proper letter header (from the student, to the company), subject line, 3 precise paragraphs " +
+                                            "(why this company, what the student brings technically, what he/she asks), polite closing and signature placeholder. " +
+                                            "Then a line containing only ===ANNEX=== and a short technical annex (skills, tools, availability, duration)."
+                                        val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 2048)
+                                        letterBusy = false
+                                        val text = outcome.text
+                                        if (text.isNullOrBlank()) letterError = outcome.error ?: msgLetterFormat else letterText = text.trim()
+                                    }
+                                }
+                            }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, enabled = !letterBusy)
+                            if (letterBusy) AiLoadingRow(msgLetterWorking, Modifier.padding(top = 10.dp))
+                            letterError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+                            if (letterText.isNotBlank()) {
+                                Spacer(Modifier.height(10.dp))
+                                Txt(letterText, size = 13.sp)
+                                Spacer(Modifier.height(10.dp))
+                                AuroraButton(t("طباعة خطاب التحفيز (A4)", "Imprimer la lettre (A4)", "Print motivation letter (A4)"), {
+                                    val isFr = lang == AppLang.FR
+                                    val html = "<!DOCTYPE html><html dir=\"" + (if (isFr) "ltr" else "rtl") + "\" lang=\"" + (if (isFr) "fr" else "ar") +
+                                        "\"><head><meta charset=\"utf-8\"/><style>@page{size:A4;margin:22mm}body{font-family:'Noto Serif Arabic',serif;line-height:1.9;color:#111}.letter{max-width:760px;margin:0 auto;white-space:pre-wrap;font-size:15px}</style></head><body><div class=\"letter\">" +
+                                        Util.esc(letterText).replace("\n", "<br/>") + "</div></body></html>"
+                                    printHtml(ctx, html, "MotivationLetter")
+                                }, Modifier.fillMaxWidth(), Icons.Rounded.Print, filled = false)
+                            }
+                        }
                     }
                     SectionTitle(t("اختر عرضاً لطباعة طلب التربص الرسمي", "Choisissez une offre pour imprimer la demande", "Pick an offer to print the official request"))
                     allOffers.forEach { o ->
@@ -1169,6 +1398,7 @@ fun ExposeScreen(state: AppState) {
     var rawText by remember { mutableStateOf("") }
     val editorScope = rememberCoroutineScope()
     var exposeAiBusy by remember { mutableStateOf(false) }
+    var exposeAiError by remember { mutableStateOf<String?>(null) }
 
     val styleNames = listOf(
         t("نقاط مركزة", "Points clés", "Focus bullets"),
@@ -1367,6 +1597,48 @@ fun ExposeScreen(state: AppState) {
                 AField(cur.notes.joinToString("\n"), { v -> setSlide(cur.copy(notes = v.split("\n").filter { it.isNotBlank() })) },
                     t("ملاحظات المتحدث (سطر لكل ملاحظة)", "Notes du conférencier", "Speaker notes (one line …)"), singleLine = false, minLines = 2)
 
+                // ── AI enrichment of the active slide (Online mode, no fake fallback) ──
+                var enrichBusy by remember { mutableStateOf(false) }
+                var enrichError by remember { mutableStateOf<String?>(null) }
+                val msgEnrichMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgEnrichNeedsOnline = t(
+                    "إثراء الشريحة بالذكاء الاصطناعي يتطلب وضع أونلاين",
+                    "L'enrichissement IA nécessite le mode en ligne",
+                    "AI slide enrichment requires Online mode"
+                )
+                val msgEnrichWorking = t("جارٍ إثراء الشريحة عبر Gemini…", "Enrichissement via Gemini…", "Enriching the slide via Gemini…")
+                val msgEnrichFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+                Spacer(Modifier.height(10.dp))
+                AuroraButton(t("إثراء بالذكاء الاصطناعي", "Enrichir par l'IA", "Enrich with AI"), {
+                    if (!state.isOnlineMode) {
+                        enrichError = msgEnrichNeedsOnline
+                    } else if (state.userGeminiApiKey.isBlank()) {
+                        enrichError = msgEnrichMissingKey
+                    } else {
+                        enrichBusy = true; enrichError = null
+                        editorScope.launch {
+                            val reply = GeminiClient.enrichSlideOutcome(state.userGeminiApiKey, d.presentationTitle, cur)
+                            enrichBusy = false
+                            val enriched = reply.value
+                            if (enriched == null) {
+                                enrichError = reply.error ?: msgEnrichFormat
+                            } else {
+                                title = enriched.title
+                                bullets = enriched.bullets.joinToString("\n")
+                                if (enriched.tableHeaders.isNotEmpty()) headers = enriched.tableHeaders
+                                if (enriched.tableRows.isNotEmpty()) rows = enriched.tableRows
+                                setSlide(enriched)
+                            }
+                        }
+                    }
+                }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !enrichBusy)
+                if (enrichBusy) AiLoadingRow(msgEnrichWorking, Modifier.padding(top = 8.dp))
+                enrichError?.let { AiErrorBanner(it, Modifier.padding(top = 8.dp)) }
+
                 // ── Design & Theme bar ──
                 Spacer(Modifier.height(12.dp))
                 Txt(t("🎨 التصميم والثيم", "🎨 Design et thème", "🎨 Design & theme"), size = 15.sp, weight = FontWeight.Bold)
@@ -1484,15 +1756,27 @@ fun ExposeScreen(state: AppState) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AuroraButton(t("استيراد ملف", "Importer", "Import file"), { importLauncher.launch("*/*") }, Modifier.weight(1f), Icons.Rounded.FileOpen, filled = false)
                 AuroraButton(t("ولّد الشرائح", "Générer", "Generate"), {
-                    if (rawText.isBlank()) toast(ctx, msgNoText) else if (state.isGeminiReady()) {
-                        exposeAiBusy = true
-                        editorScope.launch {
-                            val online = GeminiClient.slidesFromText(state.userGeminiApiKey, d.presentationTitle, rawText)
-                            exposeAiBusy = false
-                            val built = online ?: TextTools.buildSlides(d.presentationTitle, d.studentName, rawText)
-                            state.update { copy(slides = built) }
-                            sel = 0
-                            toast(ctx, msgBuilt)
+                    if (rawText.isBlank()) toast(ctx, msgNoText) else if (state.isOnlineMode) {
+                        if (state.userGeminiApiKey.isBlank()) {
+                            exposeAiError = t(
+                                "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                                "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                                "Missing Gemini key — add it via the cloud icon at the top"
+                            )
+                        } else {
+                            exposeAiBusy = true; exposeAiError = null
+                            editorScope.launch {
+                                val reply = GeminiClient.slidesOutcome(state.userGeminiApiKey, d.presentationTitle, rawText)
+                                exposeAiBusy = false
+                                val built = reply.value
+                                if (built == null) {
+                                    exposeAiError = reply.error ?: t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
+                                } else {
+                                    state.update { copy(slides = built) }
+                                    sel = 0
+                                    toast(ctx, msgBuilt)
+                                }
+                            }
                         }
                     } else {
                         val built = TextTools.buildSlides(d.presentationTitle, d.studentName, rawText)
@@ -1502,7 +1786,8 @@ fun ExposeScreen(state: AppState) {
                     }
                 }, Modifier.weight(1f), Icons.Rounded.Check, enabled = !exposeAiBusy)
             }
-            if (exposeAiBusy) Dim(msgAiWorking, Modifier.padding(top = 8.dp), 12.sp)
+            if (exposeAiBusy) AiLoadingRow(msgAiWorking, Modifier.padding(top = 8.dp))
+            exposeAiError?.let { AiErrorBanner(it, Modifier.padding(top = 8.dp)) }
         }
     }
 }
@@ -1687,6 +1972,13 @@ fun AcademiaScreen(state: AppState) {
                 val msgGenWorking = t("جارٍ التوليد عبر Gemini…", "Génération via Gemini…", "Generating via Gemini…")
                 val academiaScope = rememberCoroutineScope()
                 var aiBusy by remember { mutableStateOf(false) }
+                var aiError by remember { mutableStateOf<String?>(null) }
+                val msgMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgAiFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
                 fun flashcardsFrom(raw: String): List<Pair<String, String>> {
                     val sents = com.udl.rafiqstudent.domain.TextTools.sentences(raw)
                     return sents.take(12).mapNotNull { s ->
@@ -1698,49 +1990,62 @@ fun AcademiaScreen(state: AppState) {
                     AField(text, { text = it }, t("الصق نص المحاضرة", "Collez le cours", "Paste lecture text"), singleLine = false, minLines = 6)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AuroraButton(t("لخّص", "Résumer", "Summarize"), {
-                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
-                                aiBusy = true
-                                academiaScope.launch {
-                                    val online = GeminiClient.summarize(state.userGeminiApiKey, text)
-                                    aiBusy = false
-                                    val s = online ?: TextTools.summarize(text, 5)
-                                    if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isOnlineMode) {
+                                if (state.userGeminiApiKey.isBlank()) {
+                                    aiError = msgMissingKey
+                                } else {
+                                    aiBusy = true; aiError = null
+                                    academiaScope.launch {
+                                        val reply = GeminiClient.summarizeOutcome(state.userGeminiApiKey, text)
+                                        aiBusy = false
+                                        val v = reply.value
+                                        if (v == null) aiError = reply.error ?: msgAiFormat else summary = v
+                                    }
                                 }
                             } else {
-                                val s = TextTools.summarize(text, 5)
-                                if (s.isEmpty()) toast(ctx, msgEmpty) else summary = s
+                                val v = TextTools.summarize(text, 5)
+                                if (v.isEmpty()) toast(ctx, msgEmpty) else summary = v
                             }
                         }, Modifier.weight(1f), Icons.Rounded.Check, enabled = !aiBusy)
                         AuroraButton(t("ولّد خرائط تكرار", "Flashcards", "Generate flashcards"), {
-                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
-                                aiBusy = true
-                                academiaScope.launch {
-                                    val online = GeminiClient.flashcards(state.userGeminiApiKey, text)
-                                    aiBusy = false
-                                    val f = online ?: flashcardsFrom(text)
-                                    if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isOnlineMode) {
+                                if (state.userGeminiApiKey.isBlank()) {
+                                    aiError = msgMissingKey
+                                } else {
+                                    aiBusy = true; aiError = null
+                                    academiaScope.launch {
+                                        val reply = GeminiClient.flashcardsOutcome(state.userGeminiApiKey, text)
+                                        aiBusy = false
+                                        val v = reply.value
+                                        if (v == null) aiError = reply.error ?: msgAiFormat else flashcards = v
+                                    }
                                 }
                             } else {
-                                val f = flashcardsFrom(text)
-                                if (f.isEmpty()) toast(ctx, msgEmpty) else flashcards = f
+                                val v = flashcardsFrom(text)
+                                if (v.isEmpty()) toast(ctx, msgEmpty) else flashcards = v
                             }
                         }, Modifier.weight(1f), Icons.Rounded.Check, filled = false, enabled = !aiBusy)
                         AuroraButton(t("ولّد 5 QCM", "5 QCM", "5 MCQs"), {
-                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isGeminiReady()) {
-                                aiBusy = true
-                                academiaScope.launch {
-                                    val online = GeminiClient.generateQcm(state.userGeminiApiKey, text, 5)
-                                    aiBusy = false
-                                    val q = online ?: TextTools.generateQcm(text, 5)
-                                    if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
+                            if (text.isBlank()) toast(ctx, msgEmpty) else if (state.isOnlineMode) {
+                                if (state.userGeminiApiKey.isBlank()) {
+                                    aiError = msgMissingKey
+                                } else {
+                                    aiBusy = true; aiError = null
+                                    academiaScope.launch {
+                                        val reply = GeminiClient.generateQcmOutcome(state.userGeminiApiKey, text, 5)
+                                        aiBusy = false
+                                        val v = reply.value
+                                        if (v == null) aiError = reply.error ?: msgAiFormat else { qcm = v; answers = emptyMap(); graded = false }
+                                    }
                                 }
                             } else {
-                                val q = TextTools.generateQcm(text, 5)
-                                if (q.isEmpty()) toast(ctx, msgEmpty) else { qcm = q; answers = emptyMap(); graded = false }
+                                val v = TextTools.generateQcm(text, 5)
+                                if (v.isEmpty()) toast(ctx, msgEmpty) else { qcm = v; answers = emptyMap(); graded = false }
                             }
                         }, Modifier.weight(1f), Icons.Rounded.Check, filled = false, enabled = !aiBusy)
                     }
-                    if (aiBusy) Dim(msgGenWorking, Modifier.padding(top = 8.dp), 12.sp)
+                    if (aiBusy) AiLoadingRow(msgGenWorking, Modifier.padding(top = 8.dp))
+                    aiError?.let { AiErrorBanner(it, Modifier.padding(top = 8.dp)) }
                 }
                 if (summary.isNotEmpty()) {
                     GlassCard {
@@ -1777,6 +2082,19 @@ fun AcademiaScreen(state: AppState) {
                                         .clickable(enabled = !graded) { answers = answers + (qi to oi) }.padding(10.dp)
                                 ) { Txt(opt, size = 13.sp) }
                             }
+                            if (graded && q.explanation.isNotBlank()) {
+                                Box(
+                                    Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(c.indigo.copy(alpha = 0.13f))
+                                        .border(1.dp, c.indigo.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Column {
+                                        Txt(t("💡 الشرح", "💡 Explication", "💡 Explanation"), size = 12.sp, weight = FontWeight.Bold, color = c.indigo)
+                                        Txt(q.explanation, Modifier.padding(top = 2.dp), 13.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                     if (!graded) {
@@ -1795,9 +2113,56 @@ fun AcademiaScreen(state: AppState) {
                 val targets = LmdEngine.scheduler(d.modules)
                 val hourly = LmdEngine.dailyHours(targets, 5.0)
                 val totalDaily = hourly.sumOf { it.second }
+                var aiPlan by remember { mutableStateOf("") }
+                var aiPlanBusy by remember { mutableStateOf(false) }
+                var aiPlanError by remember { mutableStateOf<String?>(null) }
+                val planScope = rememberCoroutineScope()
+                val msgPlanMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgPlanWorking = t("جارٍ إعداد خطة مراجعة ذكية عبر Gemini…", "Plan de révision via Gemini…", "Building your smart revision plan via Gemini…")
+                val msgPlanFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
 
                 Txt(t("مُجدِّل الامتحانات بالفهرس الموزون", "Planning pondéré des examens", "Priority-weighted exam scheduler"), size = 17.sp, weight = FontWeight.ExtraBold)
                 Dim(t("ترتيب الأولوية = المعامل × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60", "Priorité = Coef × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60", "Priority = Coeff × Exam_Target • Exam_Target = (10 − TD×0.40) ÷ 0.60"), Modifier.padding(top = 4.dp, bottom = 10.dp), 11.sp)
+
+                if (state.isOnlineMode) {
+                    GlassCard(padding = 14.dp) {
+                        Txt(t("🤖 خطة مراجعة ذكية (Gemini)", "🤖 Plan de révision IA", "🤖 Smart revision plan (Gemini)"), size = 15.sp, weight = FontWeight.Bold)
+                        Dim(t("خطة مخصصة لمقاييسك الحقيقية: أولويات، جدول يومي، ونقاط الضعف.", "Plan sur mesure pour vos modules : priorités, emploi du temps, points faibles.", "A plan tailored to your real modules: priorities, daily schedule, weak spots."), Modifier.padding(top = 4.dp), 12.sp)
+                        Spacer(Modifier.height(10.dp))
+                        AuroraButton(t("ولّد خطتي الذكية", "Générer mon plan IA", "Generate my smart plan"), {
+                            if (state.userGeminiApiKey.isBlank()) {
+                                aiPlanError = msgPlanMissingKey
+                            } else {
+                                aiPlanBusy = true; aiPlanError = null
+                                planScope.launch {
+                                    val modsText = d.modules.joinToString("\n") { m ->
+                                        val tgt = targets.firstOrNull { it.module.id == m.id }
+                                        "- " + m.name + " (S" + m.sem + ", " + m.type + ", coef " + m.coef + ", TD " + Util.fmt(m.td) + ", Exam " + Util.fmt(m.exam) +
+                                            (if (tgt != null) ", Exam_Target " + Util.fmt2(tgt.target) + "/20, priority " + Util.fmt2(tgt.priority) else ", already >= 10") + ")"
+                                    }
+                                    val prompt = "You are an Algerian LMD study coach. Student modules and scores:\n" + modsText +
+                                        "\nBuild a concrete revision plan: priority order of topics, a realistic daily schedule (about 5 hours/day), " +
+                                        "what to revise first in each weak module and why, and short checkpoints before the exams. " +
+                                        "Write in the same language as the module names. Be specific to these modules, no generic advice."
+                                    val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 2048)
+                                    aiPlanBusy = false
+                                    val text = outcome.text
+                                    if (text.isNullOrBlank()) aiPlanError = outcome.error ?: msgPlanFormat else aiPlan = text.trim()
+                                }
+                            }
+                        }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, enabled = !aiPlanBusy)
+                        if (aiPlanBusy) AiLoadingRow(msgPlanWorking, Modifier.padding(top = 10.dp))
+                        aiPlanError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+                        if (aiPlan.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Txt(aiPlan, size = 13.sp)
+                        }
+                    }
+                }
 
                 if (targets.isEmpty()) {
                     GlassCard {
@@ -1848,6 +2213,23 @@ fun AcademiaScreen(state: AppState) {
                 var topic by remember { mutableStateOf("") }
                 val tools = listOf("SPSS", "R", "Excel")
                 val citation = if (styleIdx == 0) TextTools.apa(authors, year, rTitle, source, url) else TextTools.harvard(authors, year, rTitle, source, url)
+                var researchTopic by remember { mutableStateOf("") }
+                var aiResearch by remember { mutableStateOf("") }
+                var researchBusy by remember { mutableStateOf(false) }
+                var researchError by remember { mutableStateOf<String?>(null) }
+                val researchScope = rememberCoroutineScope()
+                val msgResearchMissingKey = t(
+                    "مفتاح Gemini مفقود — أضفه من أيقونة السحابة أعلى الشاشة",
+                    "Clé Gemini manquante — ajoutez-la via l'icône nuage en haut",
+                    "Missing Gemini key — add it via the cloud icon at the top"
+                )
+                val msgResearchNeedsOnline = t(
+                    "الصياغة البحثية الذكية تتطلب وضع أونلاين",
+                    "La formulation IA nécessite le mode en ligne",
+                    "Smart research formulation requires Online mode"
+                )
+                val msgResearchWorking = t("جارٍ الصياغة البحثية عبر Gemini…", "Formulation via Gemini…", "Formulating via Gemini…")
+                val msgResearchFormat = t("تعذّر قراءة رد Gemini — حاول مجدداً", "Réponse Gemini illisible — réessayez", "Could not read Gemini's reply — try again")
                 val msgBook = t("تم حجز الاستشارة ✅", "Consultation réservée ✅", "Consultation booked ✅")
                 val msgMissing = t("حدد الموعد والموضوع", "Précisez date et sujet", "Provide date and topic")
 
@@ -1869,6 +2251,44 @@ fun AcademiaScreen(state: AppState) {
                     Spacer(Modifier.height(8.dp))
                     Txt(citation.ifBlank { "—" }, size = 13.sp, color = c.gold)
                     AuroraButton(t("نسخ المرجع", "Copier", "Copy reference"), { copyToClipboard(ctx, citation); toast(ctx, "✓") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.ContentCopy)
+                }
+
+                GlassCard {
+                    Txt(t("🔬 باحث أكاديمي ذكي (Gemini)", "🔬 Chercheur académique IA", "🔬 Academic researcher (Gemini)"), size = 15.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    AField(researchTopic, { researchTopic = it }, t("موضوع أو فكرة البحث", "Sujet ou idée de recherche", "Research topic or idea"), singleLine = false, minLines = 3)
+                    Spacer(Modifier.height(10.dp))
+                    AuroraButton(t("صياغة بحثية ذكية", "Formuler via l'IA", "Smart formulation"), {
+                        if (!state.isOnlineMode) {
+                            researchError = msgResearchNeedsOnline
+                        } else if (researchTopic.isBlank()) {
+                            researchError = t("اكتب موضوع البحث أولاً", "Écrivez d'abord le sujet", "Type the research topic first")
+                        } else if (state.userGeminiApiKey.isBlank()) {
+                            researchError = msgResearchMissingKey
+                        } else {
+                            researchBusy = true; researchError = null
+                            researchScope.launch {
+                                val prompt = "You are an academic research supervisor. Research idea: \"" + researchTopic.trim() + "\". " +
+                                    "Student specialty: " + d.specialty.ifBlank { "(not specified)" } + ", faculty " + d.faculty.ifBlank { "-" } + ". " +
+                                    "Deliver, in the same language as the idea: (1) a precise research problem formulation, (2) 2-3 research questions, " +
+                                    "(3) 2 testable hypotheses, (4) a thesis outline (chapters with sub-points), " +
+                                    "(5) 5 realistic references formatted in APA 7th and then the same 5 in IEEE style. " +
+                                    "Separate the APA and IEEE lists with a line containing only IEEE:"
+                                val outcome = GeminiClient.askOutcome(state.userGeminiApiKey, prompt, maxOutputTokens = 3072)
+                                researchBusy = false
+                                val text = outcome.text
+                                if (text.isNullOrBlank()) researchError = outcome.error ?: msgResearchFormat else aiResearch = text.trim()
+                            }
+                        }
+                    }, Modifier.fillMaxWidth(), Icons.Rounded.AutoAwesome, filled = false, enabled = !researchBusy)
+                    if (researchBusy) AiLoadingRow(msgResearchWorking, Modifier.padding(top = 10.dp))
+                    researchError?.let { AiErrorBanner(it, Modifier.padding(top = 10.dp)) }
+                    if (aiResearch.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Txt(aiResearch, size = 13.sp)
+                        Spacer(Modifier.height(10.dp))
+                        AuroraButton(t("نسخ الناتج", "Copier", "Copy result"), { copyToClipboard(ctx, aiResearch); toast(ctx, "✓") }, Modifier.fillMaxWidth(), Icons.Rounded.ContentCopy, filled = false)
+                    }
                 }
 
                 GlassCard {
