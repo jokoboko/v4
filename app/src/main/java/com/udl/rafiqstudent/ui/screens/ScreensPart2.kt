@@ -1024,10 +1024,10 @@ fun Pitch1275Screen(state: AppState) {
         SectionTitle(t("✅ مدقق المنهج والمراجع", "✅ Validation du méthodologie", "✅ Methodology & citations validator"))
         val validators = mutableListOf<Pair<String, Boolean>>()
         validators.add(t("عنوان المذكرة", "Titre", "Thesis title") to d.thesisTitle.isNotBlank())
-        validators.add(t("وصف المشكلة ≥ 30 حرفاً", "Problème ≥ 30 car.", "Problem ≥ 30 chars") to d.thesisProblem.trim().length >= 30)
+        validators.add(t("وصف المشكلة ≥ 30 حرفاً", "Problème ≥ 30 car.", "Problem ≥ 30 chars") to (d.thesisProblem.trim().length >= 30))
         validators.add(t("فرضية واحدة على الأقل", "Au moins une hypothèse", "At least one hypothesis") to d.thesisHypotheses.isNotEmpty())
         validators.add(t("كل فرضية مرتبطة بالمشكلة", "Hypothèses liées au problème", "Hypotheses linked to the problem") to d.thesisHypotheses.all { h -> thesisLinked(h, d.thesisProblem) })
-        validators.add(t("مرجعان على الأقل", "Au moins 2 références", "At least 2 references") to d.thesisRefs.size >= 2)
+        validators.add(t("مرجعان على الأقل", "Au moins 2 références", "At least 2 references") to (d.thesisRefs.size >= 2))
         GlassCard(padding = 12.dp) {
             validators.forEach { (label, ok) ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
