@@ -30,7 +30,28 @@ jobs:
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee test.log; test ${PIPESTATUS[0]} -eq 0
+        id: test
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee test.log
+      - name: Surface test failure details
+        if: ${{ steps.test.outcome == 'failure' }}
+        run: |
+          set +e
+          grep -E "^(e:|w:) " test.log | grep -v "warning" | while IFS= read -r line; do
+            f=$(echo "$line" | cut -d: -f2)
+            rest=$(echo "$line" | cut -d: -f3-)
+            ln=$(echo "$rest" | cut -d: -f1)
+            echo "::error file=$f,line=$ln::$line"
+          done
+          grep -B1 -A2 -E "FAILED" test.log | head -n 80 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          grep -E "AssertionError|Exception in|Caused by:|error:" test.log | head -n 40 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit 1
 
       - name: Build debug APK (repo Gradle wrapper)
         run: ./gradlew assembleDebug --stacktrace --no-daemon
