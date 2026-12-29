@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -59,19 +60,17 @@ class AppUiFlowTest {
 
     /** Taps the clickable container that owns a node with [text]. */
     private fun tapNodeWithText(text: String) {
-        val clickables = composeRule
-            .onAllNodes(hasClickAction() and hasAnyDescendant(hasText(text)))
+        // Unmerged tree: under Robolectric the merged tree can absorb the
+        // clickable Row into a parent in later tests (clickables=0 merged
+        // vs 1 unmerged). The unmerged tree always sees the real button.
+        val matcher = hasClickAction() and hasAnyDescendant(hasText(text))
+        val clickables = composeRule.onAllNodes(matcher, useUnmergedTree = true)
             .fetchSemanticsNodes().size
         if (clickables != 1) {
             val allText = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
-            val mergedAnc = composeRule.onAllNodes(hasAnyDescendant(hasText(text))).fetchSemanticsNodes().size
-            val unmergedClick = composeRule.onAllNodes(
-                hasClickAction() and hasAnyDescendant(hasText(text)), useUnmergedTree = true
-            ).fetchSemanticsNodes().size
-            val totalClick = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().size
-            throw AssertionError("tapProbe text='$text' clickables=$clickables mergedAnc=$mergedAnc unmergedClick=$unmergedClick totalClick=$totalClick textNodes=$allText")
+            throw AssertionError("tapProbe text='$text' clickables=$clickables textNodes=$allText")
         }
-        composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(text))).performClick()
+        composeRule.onNode(matcher, useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
     }
 
@@ -98,17 +97,20 @@ class AppUiFlowTest {
     fun providerSelector_changingChipUpdatesEndpointBadge() {
         enterWorkspaceOffline()
         // Open the mode/key sheet from the top-bar cloud button.
-        composeRule.onNodeWithContentDescription("إعدادات الوضع والمفتاح").performClick()
+        composeRule.onNode(
+            hasClickAction() and hasAnyDescendant(hasContentDescription("إعدادات الوضع والمفتاح")),
+            useUnmergedTree = true
+        ).performClick()
         composeRule.waitForIdle()
 
         fun tapChip(label: String) {
-            val clickables = composeRule
-                .onAllNodes(hasClickAction() and hasAnyDescendant(hasText(label)))
+            val matcher = hasClickAction() and hasAnyDescendant(hasText(label))
+            val clickables = composeRule.onAllNodes(matcher, useUnmergedTree = true)
                 .fetchSemanticsNodes().size
             if (clickables != 1) {
                 throw AssertionError("chipProbe label='$label' clickables=$clickables")
             }
-            composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(label)))
+            composeRule.onNode(matcher, useUnmergedTree = true)
                 .performScrollTo().performClick()
             composeRule.waitForIdle()
         }
@@ -139,7 +141,7 @@ class AppUiFlowTest {
         tapNodeWithText("اختبار الكفاءة")
 
         // Manual free-text specialty field; no preset suggestion chips.
-        composeRule.onNodeWithTag("specialtyField").assertExists()
+        composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true).assertExists()
         for (track in UdlDataset.trackNames) {
             val legacyChip = track.first.substringBefore("(").trim()
             if (legacyChip.length > 3) {
@@ -147,9 +149,10 @@ class AppUiFlowTest {
             }
         }
 
-        composeRule.onNodeWithTag("startCompetenceBtn").assertIsNotEnabled()
-        composeRule.onNodeWithTag("specialtyField").performTextReplacement("إدارة الموارد البشرية")
-        composeRule.onNodeWithTag("startCompetenceBtn").assertIsEnabled()
+        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsNotEnabled()
+        composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true)
+            .performTextReplacement("إدارة الموارد البشرية")
+        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsEnabled()
     }
 
     @Test
@@ -162,7 +165,7 @@ class AppUiFlowTest {
         composeRule.onNodeWithText("الحقيبة الأكاديمية").assertExists()
 
         // Reach dock page 2 via its pagination dot, then navigate in RTL.
-        composeRule.onNodeWithTag("dockPage1").performClick()
+        composeRule.onNodeWithTag("dockPage1", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
 
         tapNodeWithText("مُعرِض")
