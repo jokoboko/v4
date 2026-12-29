@@ -27,7 +27,16 @@ jobs:
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
 
       - name: Build debug APK (repo Gradle wrapper)
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: Report Kotlin errors as annotations (temporary diagnostics)
+        if: failure()
+        run: |
+          grep -E "^e: |^error:|What went wrong|FAILED|Unresolved reference|Compilation error" build.log | head -n 120 | while IFS= read -r line; do echo "::error::${line}"; done || true
+          echo "--- tail of build log ---" >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^e: " build.log | head -n 200 >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
