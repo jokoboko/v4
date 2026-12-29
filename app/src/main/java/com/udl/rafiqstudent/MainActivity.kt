@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LightBulb
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -53,6 +55,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.launch
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import com.udl.rafiqstudent.data.AppState
@@ -144,7 +148,7 @@ private fun branchInfo(dest: Dest): BranchInfo {
                 t("محرك TRIZ/SCAMPER + ماذا-لو", "TRIZ/SCAMPER + What-If", "TRIZ/SCAMPER fusion + What-If"),
                 t("نمذجة سريعة + غرفة 3 خبراء + INAPI", "Prototype + 3 agents + INAPI", "Rapid prototyping + 3-agent room + INAPI")
             ),
-            Icons.Rounded.LightBulb, VIOLET
+            Icons.Rounded.Lightbulb, VIOLET
         )
         Dest.ACADEMIA -> BranchInfo(
             dest, "الأكاديميا",
@@ -215,7 +219,7 @@ private fun branchInfo(dest: Dest): BranchInfo {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RafiqApp(state: AppState) {
     val d = state.data
@@ -228,6 +232,7 @@ fun RafiqApp(state: AppState) {
         var inWorkspace by remember { mutableStateOf(false) }
         var showAi by remember { mutableStateOf(false) }
         val pager = rememberPagerState(pageCount = { DOCK_PAGES.size }, initialPage = 0)
+        val coroutineScope = rememberCoroutineScope()
 
         val view = LocalView.current
         SideEffect {
@@ -325,7 +330,7 @@ fun RafiqApp(state: AppState) {
                                         .clickable {
                                             if (d == dest && inWorkspace) inWorkspace = false
                                             else dest = d.also { inWorkspace = false }
-                                            pager.animateScrollToPage(destPage(dest))
+                                            coroutineScope.launch { pager.animateScrollToPage(destPage(dest)) }
                                         },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
@@ -358,7 +363,7 @@ fun RafiqApp(state: AppState) {
                                 .size(10.dp)
                                 .clip(CircleShape)
                                 .background(if (pager.currentPage == i) c.coral else c.border)
-                                .clickable { pager.animateScrollToPage(i) }
+                                .clickable { coroutineScope.launch { pager.animateScrollToPage(i) } }
                         )
                     }
                 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.udl.rafiqstudent.data.AppLang
 import com.udl.rafiqstudent.data.AppRole
 import android.widget.Toast
+import com.udl.rafiqstudent.data.AppData
 import com.udl.rafiqstudent.data.AppState
 import com.udl.rafiqstudent.data.BusReport
 import com.udl.rafiqstudent.data.EscrowOrder
@@ -137,6 +138,12 @@ fun MarketScreen(state: AppState) {
     val msgBought = t("تم الشراء ✅ يمكنك الآن طباعة الوثيقة المحمية", "Achat réussi ✅", "Purchased ✅ You can now print the protected document")
     val msgMissing = t("أكمل العنوان والسعر والمحتوى", "Complétez les champs", "Fill title, price and content")
     val msgPub = t("تم النشر في السوق ✅", "Publié ✅", "Published ✅")
+    val msgGigMissing = t("أكمل العنوان والسعر", "Complétez les champs", "Fill title and price")
+    val msgGigPublished = t("تم النشر ✅", "Publié ✅", "Published ✅")
+    val msgInsufficient = t("الرصيد غير كافٍ", "Solde insuffisant", "Insufficient balance")
+    val msgBookedEscrow = t("🔒 تم الحجز عبر الأمين", "🔒 Réservé en escrow", "🔒 Booked via escrow")
+    val msgReleased = t("✅ تم إطلاق الدفع", "✅ Versement libéré", "✅ Payment released")
+    val msgEnterItem = t("أدخل العنصر", "Décrivez", "Enter the item")
 
     fun buy(item: MarketItem) {
         if (item.mine && role == AppRole.STUDENT) { toast(ctx, msgOwn); return }
@@ -265,10 +272,10 @@ fun MarketScreen(state: AppState) {
                     Box(Modifier.weight(1f)) { AField(gigPrice, { gigPrice = it }, t("السعر دج", "Prix", "Price"), numeric = true) }
                     AuroraButton(t("نشر", "Publier", "Publish"), {
                         val p = toD2(gigPrice).toInt()
-                        if (gigTitle.isBlank() || p <= 0) Toast.makeText(ctx, t("أكمل العنوان والسعر", "Complétez les champs", "Fill title and price"), Toast.LENGTH_SHORT).show() else {
+                        if (gigTitle.isBlank() || p <= 0) Toast.makeText(ctx, msgGigMissing, Toast.LENGTH_SHORT).show() else {
                             state.update { copy(microGigs = microGigs + MicroGig(Util.uid("gig"), gigTitle.trim(), gigCats[gigCatIdx], p, currentAuthor)) }
                             gigTitle = ""
-                            Toast.makeText(ctx, t("تم النشر ✅", "Publié ✅", "Published ✅"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, msgGigPublished, Toast.LENGTH_SHORT).show()
                         }
                     }, Modifier.weight(1f), filled = true)
                 }
@@ -291,13 +298,13 @@ fun MarketScreen(state: AppState) {
                     if (!mine) {
                         AuroraButton(t("حجز + دفع (escrow)", "Réserver (escrow)", "Book + pay (escrow)"), {
                             if (d.wallet < gig.price) {
-                                Toast.makeText(ctx, t("الرصيد غير كافٍ", "Solde insuffisant", "Insufficient balance"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, msgInsufficient, Toast.LENGTH_SHORT).show()
                             } else {
                                 state.update { copy(
                                     wallet = wallet - gig.price,
                                     escrowOrders = escrowOrders + EscrowOrder(Util.uid("ord"), gig.title, gig.category, gig.price, currentAuthor, gig.author, "held", Util.today())
                                 ) }
-                                Toast.makeText(ctx, t("🔒 تم الحجز عبر الأمين", "🔒 Réservé en escrow", "🔒 Booked via escrow"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, msgBookedEscrow, Toast.LENGTH_SHORT).show()
                             }
                         }, Modifier.weight(1f))
                     }
@@ -331,7 +338,7 @@ fun MarketScreen(state: AppState) {
                                 earnings = earnings + o.price * 80 / 100,
                                 platformRevenueDZD = platformRevenueDZD + o.price * 20 / 100
                             ) }
-                            Toast.makeText(ctx, t("✅ تم إطلاق الدفع", "✅ Versement libéré", "✅ Payment released"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, msgReleased, Toast.LENGTH_SHORT).show()
                         }, Modifier.fillMaxWidth())
                     } else if (o.status == "released") {
                         Dim(t("المؤلف +${o.price * 80 / 100} • المنصة +${o.price * 20 / 100}", "Auteur +${o.price * 80 / 100} • Plateforme +${o.price * 20 / 100}", "Author +${o.price * 80 / 100} • Platform +${o.price * 20 / 100}"), size = 12.sp)
@@ -364,7 +371,7 @@ fun MarketScreen(state: AppState) {
                 AField(gearNote, { gearNote = it }, t("ملاحظة (حالة/مكان)", "Note", "Note (condition/place)"))
                 Spacer(Modifier.height(8.dp))
                 AuroraButton(t("نشر الإعلان", "Publier", "Publish ad"), {
-                    if (gearItem.isBlank()) Toast.makeText(ctx, t("أدخل العنصر", "Décrivez", "Enter the item"), Toast.LENGTH_SHORT).show() else {
+                    if (gearItem.isBlank()) Toast.makeText(ctx, msgEnterItem, Toast.LENGTH_SHORT).show() else {
                         state.update { copy(gearListings = gearListings + GearListing(Util.uid("gear"), gearItem.trim(), gearKinds[gearKind], d.faculty.ifBlank { "سكن الجامعة" }, gearNote.trim(), false)) }
                         gearItem = ""; gearNote = ""
                     }
@@ -515,6 +522,7 @@ private fun BusTrackerTab(state: AppState) {
     Txt(t("تتبع رحلات الجامعة — 4 مسارات", "Suivi des navettes", "Campus bus tracker"), size = 18.sp, weight = FontWeight.Bold)
     Dim(t("المسار • متاح / ازدحام شديد / تأخر — بث حي (تحديث تلقائي)", "Itinéraire • dispo / foule / retard", "Route • available / packed / delayed"), Modifier.padding(top = 4.dp, bottom = 8.dp), 12.sp)
 
+    @Composable
     fun bus(id: String): Pair<String, String> {
         val r = d.busReports[id]
         return if (r != null) r.status to r.at else "متوفرة" to t("الآن", "Maintenant", "Now")
@@ -574,6 +582,7 @@ private fun AdminLettersTab(state: AppState) {
         t("طلب تحويل", "Demande de changement", "University transfer"),
         t("بريد للأستاذ المشرف", "Lettre au directeur pédagogique", "Email to the supervisor")
     )
+    val msgWriteLetter = t("اكتب نص الرسالة", "Écrivez le texte", "Write the letter")
     GlassCard(padding = 12.dp) {
         ChipRow(kinds, letterKind, { letterKind = it })
         Spacer(Modifier.height(8.dp))
@@ -594,9 +603,9 @@ private fun AdminLettersTab(state: AppState) {
             else -> "À l'encadrement pédagogie ${letterTo.ifBlank { "—" }}\n${letterBody}"
         }
         AuroraButton(t("🖨️ طباعة A4 (AR/FR)", "🖨️ Imprimer A4", "🖨️ Print A4 (AR/FR)"), {
-            if (letterBody.isBlank()) toast(ctx, t("اكتب نص الرسالة", "Écrivez le texte", "Write the letter")) else {
+            if (letterBody.isBlank()) toast(ctx, msgWriteLetter) else {
                 val body = if (lang == AppLang.FR) letterBodyFR else letterBodyAR
-                printHtml(ctx, buildAdminLetterHtml(body, kinds[letterKind], d.studentName, lang))
+                printHtml(ctx, buildAdminLetterHtml(body, kinds[letterKind], d.studentName, lang), "AdminLetter")
             }
         }, Modifier.fillMaxWidth(), Icons.Rounded.Print)
     }
@@ -820,9 +829,9 @@ private fun branchReply(dest: Dest, question: String, d: AppData, lang: AppLang)
             if (q.contains("first") || q.contains("مبادئ") || q.contains("first principles") || q.contains("مبدأ")) {
                 val last = d.inventorProjects.lastOrNull()
                 l(
-                    "المبادئ الأولى: ما الظاهرة؟ ما الفحص المستخدم؟ ما الملاحظة الجديدة؟${last?.let { " — أحدث مشاريعك: «${it.title}» (نطاق: ${it.domain}). اسأل نفسك: ما الفجوة؟ من يطلبها؟ ما التطبيق؟" }}",
-                    "Principes premiers: Quelle est la manifestation? Quelle est la vérification? Quel est l'observation?${last?.let { " Dernier projet: «${it.title}» (${it.domain})." }}",
-                    "First principles: What is the phenomenon? What is the check? What is the observation?${last?.let { " Latest project: «${it.title}» (${it.domain})." }}"
+                    "المبادئ الأولى: ما الظاهرة؟ ما الفحص المستخدم؟ ما الملاحظة الجديدة؟${last?.let { proj -> " — أحدث مشاريعك: «${proj.title}» (نطاق: ${proj.domain}). اسأل نفسك: ما الفجوة؟ من يطلبها؟ ما التطبيق؟" }}",
+                    "Principes premiers: Quelle est la manifestation? Quelle est la vérification? Quel est l'observation?${last?.let { proj -> " Dernier projet: «${proj.title}» (${proj.domain})." }}",
+                    "First principles: What is the phenomenon? What is the check? What is the observation?${last?.let { proj -> " Latest project: «${proj.title}» (${proj.domain})." }}"
                 )
             } else if (q.contains("جديد") || q.contains("prior art") || q.contains("nouveau") || q.contains("nouveau")) {
                 l("أي اختراع يجب أن يقابل كل من: الفئات القانونية، أولوية مكتوبة، صياغة المواصفة، وتحليل القضاء. راجع تبويب INAPI لإصدار الوثيقة.", "Un appareil doit avoir: classement légal, priorité, spécification, prior art.", "A patentable invention needs: legal class, priority, spec, prior art. See INAPI tab.")
@@ -831,9 +840,9 @@ private fun branchReply(dest: Dest, question: String, d: AppData, lang: AppLang)
         Dest.INTERNSHIP -> {
             if (q.contains("رسالة") || q.contains("تحفيز") || q.contains("تحفيز") || q.contains("تحفيز") || q.contains("motivation") || q.contains("letter")) {
                 l(
-                    "هيكل رسالة التحفيز: (1) ما الذي تريد تعلمه؟ (2) كيف تجمع الرغبة بالمصلحة؟ (3) ماذا ستجلبه للمؤسسة؟${d.cert?.let { " — شهادتك الحالية: ${it.code} • ${it.score.toInt()}%" } ?: ""}",
-                    "Structure: (1) ce que vous voulez apprendre (2) pourquoi l'entreprise (3) ce que vous apporterez.${d.cert?.let { " — Certificat actuel: ${it.code} (${it.score.toInt()}%)." } ?: ""}",
-                    "Structure: (1) what you want to learn (2) why the company (3) what you bring.${d.cert?.let { " — Current certificate: ${it.code} (${it.score.toInt()}%)." } ?: ""}"
+                    "هيكل رسالة التحفيز: (1) ما الذي تريد تعلمه؟ (2) كيف تجمع الرغبة بالمصلحة؟ (3) ماذا ستجلبه للمؤسسة؟${d.cert?.let { cert -> " — شهادتك الحالية: ${cert.code} • ${cert.score.toInt()}%" } ?: ""}",
+                    "Structure: (1) ce que vous voulez apprendre (2) pourquoi l'entreprise (3) ce que vous apporterez.${d.cert?.let { cert -> " — Certificat actuel: ${cert.code} (${cert.score.toInt()}%)." } ?: ""}",
+                    "Structure: (1) what you want to learn (2) why the company (3) what you bring.${d.cert?.let { cert -> " — Current certificate: ${cert.code} (${cert.score.toInt()}%)." } ?: ""}"
                 )
             } else if (q.contains("كفاءة") || q.contains("test") || q.contains("competence") || q.contains("ضامج")) {
                 l(
@@ -1036,7 +1045,7 @@ fun Pitch1275Screen(state: AppState) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Txt(t("أمثلة الاستشهاد", "Exemples de citations", "Citation examples"), Modifier.weight(1f), 14.sp, FontWeight.Bold)
                     Icon(Icons.Rounded.Print, null, tint = c.indigo, modifier = Modifier.size(20.dp).clickable {
-                        val htmlS = "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"/><style>@page{size:A4;margin:20mm}body{font-family:'Noto Serif Arabic',serif;line-height:1.8}h1{text-align:center}</style></head><body><h1>${Util.esc(d.thesisTitle.ifBlank { "المذكرة" }}</h1><h2>APA</h2>${d.thesisRefs.joinToString("<br/>") { "<p>• ${Util.esc(it)}</p>" }}<h2>IEEE</h2>${d.thesisRefs.mapIndexed { i, r -> "<p>[${i + 1}] ${Util.esc(r)}</p>" }.joinToString("")}</body></html>"
+                        val htmlS = "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\"/><style>@page{size:A4;margin:20mm}body{font-family:'Noto Serif Arabic',serif;line-height:1.8}h1{text-align:center}</style></head><body><h1>${Util.esc(d.thesisTitle.ifBlank { "المذكرة" })}</h1><h2>APA</h2>${d.thesisRefs.joinToString("<br/>") { "<p>• ${Util.esc(it)}</p>" }}<h2>IEEE</h2>${d.thesisRefs.mapIndexed { i, r -> "<p>[${i + 1}] ${Util.esc(r)}</p>" }.joinToString("")}</body></html>"
                         printHtml(ctx, htmlS, "Thesis_References")
                     })
                 }

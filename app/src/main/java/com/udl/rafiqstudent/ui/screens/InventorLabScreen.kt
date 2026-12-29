@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Copy
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Psychology
@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -154,6 +155,7 @@ private fun TrizTab(context: Context) {
     var fieldB by remember { mutableStateOf("") }
     var ideas by remember { mutableStateOf<List<String>>(emptyList()) }
     val c = LocalAurora.current
+    val msgEnterBothDomains = t("أدخل مجاليين أولاً", "Saisissez deux domaines", "Enter both domains first")
 
     GlassCard {
         Txt(t("‏الحقول غير المرتبطة", "Deux domaines non liés", "Two unrelated domains"), size = 15.sp, weight = FontWeight.Bold)
@@ -164,7 +166,7 @@ private fun TrizTab(context: Context) {
         Spacer(Modifier.height(10.dp))
         AuroraButton(t("اقتراح 3 أفكار جديدة", "Idées", "Generate 3 ideas"), {
             ideas = InventorEngine.trizIdeas(fieldA, fieldB)
-            if (ideas.isEmpty()) Toast.makeText(context, t("أدخل مجاليين أولاً", "Saisissez deux domaines", "Enter both domains first"), Toast.LENGTH_SHORT).show()
+            if (ideas.isEmpty()) Toast.makeText(context, msgEnterBothDomains, Toast.LENGTH_SHORT).show()
         }, Modifier.fillMaxWidth(), Icons.Rounded.Lightbulb)
     }
     ideas.forEachIndexed { i, idea ->
@@ -264,6 +266,7 @@ private fun PrototypingTab(state: AppState, context: Context) {
 
         // Code
         val code = InventorEngine.starterCode(langs[langIdx], problem)
+        val msgCopied = t("تم النسخ ✅", "Copié ✅", "Copied ✅")
         GlassCard(padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Txt(t("الكود الابتدائي (${langs[langIdx]})", "Code", "Starter code"), size = 15.sp, weight = FontWeight.Bold)
@@ -271,8 +274,8 @@ private fun PrototypingTab(state: AppState, context: Context) {
                 AuroraButton(t("نسخ الكود", "Copier", "Copy code"), {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("code", code))
-                    Toast.makeText(context, t("تم النسخ ✅", "Copié ✅", "Copied ✅"), Toast.LENGTH_SHORT).show()
-                }, Modifier, Icons.Rounded.Copy)
+                    Toast.makeText(context, msgCopied, Toast.LENGTH_SHORT).show()
+                }, Modifier, Icons.Default.ContentCopy)
             }
             Spacer(Modifier.height(8.dp))
             Box(
@@ -374,6 +377,7 @@ private fun InapiTab(state: AppState, context: Context, onExportToPresenter: () 
 
     val claims = InventorEngine.claims(title, field, problem, innovation)
     val fields = InventorEngine.legalFields(title, field, problem, innovation, description)
+    val msgSaved = t("تم الحفظ ✅", "Enregistré ✅", "Saved ✅")
 
     GlassCard {
         Txt(t("ملف INAPI رسمي", "Dossier INAPI", "Formal INAPI file"), size = 15.sp, weight = FontWeight.Bold)
@@ -404,8 +408,8 @@ private fun InapiTab(state: AppState, context: Context, onExportToPresenter: () 
         Spacer(Modifier.height(8.dp))
         AuroraButton(t("حفظ المشروع في المخطط المركزي", "Sauvegarder", "Save to central store"), {
             state.update { copy(inventorProjects = inventorProjects + InventorProject(Util.uid("inv"), title.ifBlank { "مشروع غير مسمى" }, field.ifBlank { "—" }, Util.today())) }
-            Toast.makeText(context, t("تم الحفظ ✅", "Enregistré ✅", "Saved ✅"), Toast.LENGTH_SHORT).show()
-        }, Modifier.fillMaxWidth(), Icons.Rounded.Copy, filled = false)
+            Toast.makeText(context, msgSaved, Toast.LENGTH_SHORT).show()
+        }, Modifier.fillMaxWidth(), Icons.Default.ContentCopy, filled = false)
     }
 
     Txt(t("الحقول القانونية", "Champs légaux", "Legal fields"), size = 16.sp, weight = FontWeight.Bold)

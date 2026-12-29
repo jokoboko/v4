@@ -111,7 +111,7 @@ while True:
 """
             "OpenSCAD" -> """// $p
 // Rapid prototype - OpenSCAD 3D parametric code (case / housing)
-$fn = 60;
+${'$'}fn = 60;
 color("#1a2030")
 difference() {
   hull() { cylinder(h = 20, r = 18); cylinder(h = 20, r = 6, center = true) }
