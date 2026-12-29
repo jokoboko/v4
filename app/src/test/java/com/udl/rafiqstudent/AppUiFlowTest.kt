@@ -177,7 +177,8 @@ class AppUiFlowTest {
                 .fetchSemanticsNodes()
             if (nodes.size != 1) return null
             val cfg = nodes[0].config
-            return if (cfg.contains(SemanticsProperties.Disabled)) cfg[SemanticsProperties.Disabled] else false
+            if (!cfg.contains(SemanticsProperties.Disabled)) return false
+            return (cfg[SemanticsProperties.Disabled] as? Boolean) ?: true
         }
         // Start is disabled while the specialty is blank
         // (poll: composition timing varies under Robolectric).
