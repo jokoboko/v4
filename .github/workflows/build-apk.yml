@@ -29,30 +29,8 @@ jobs:
       - name: Install Android SDK 35 (compileSdk for Haze 1.5.2)
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK (repo Gradle wrapper) [temp diagnostics]
-        run: |
-          set +e
-          ./gradlew assembleDebug --stacktrace --no-daemon > /tmp/build.log 2>&1
-          code=$?
-          echo "GRADLE_EXIT=$code"
-          python3 - <<'PYEOF'
-          import re
-          lines=open('/tmp/build.log',errors='ignore').read().splitlines()
-          n=0
-          for line in lines:
-              m=re.match(r'e: file://.*/v4/v4/(.*\.kt):(\d+):(\d+):?\s*(.*)', line)
-              if m and n<60:
-                  print(f"::error::file={m.group(1)},line={m.group(2)},col={m.group(3)}::{m.group(4)}")
-                  n+=1
-          for line in lines:
-              low=line.lower()
-              if ('caused by:' in low or 'incompatible' in low or 'unresolved' in low or 'outofmemory' in low or 'what went wrong' in low) and n<120:
-                  print('::error::'+line.replace('%','pct'))
-                  n+=1
-          print('DIAG_ERROR_LINES_EMITTED', n)
-          PYEOF
-          tail -n 60 /tmp/build.log
-          exit $code
+      - name: Build debug APK (repo Gradle wrapper)
+        run: ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
