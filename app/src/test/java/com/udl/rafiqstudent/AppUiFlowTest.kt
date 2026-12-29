@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -170,30 +169,25 @@ class AppUiFlowTest {
             }
         }
 
-        fun startBtnHasOnClick(): Boolean {
+        // clickable(enabled=false) still registers an OnClick action; the
+        // reliable disabled signal is the Disabled semantics property
+        // (exactly what assertIsEnabled/assertIsNotEnabled check).
+        fun startBtnDisabled(): Boolean? {
             val nodes = composeRule.onAllNodesWithTag("startCompetenceBtn", useUnmergedTree = true)
                 .fetchSemanticsNodes()
-            return nodes.size == 1 && nodes[0].config.contains(SemanticsActions.OnClick)
+            if (nodes.size != 1) return null
+            val cfg = nodes[0].config
+            return if (cfg.contains(SemanticsProperties.Disabled)) cfg[SemanticsProperties.Disabled] else false
         }
-        // Disabled start button: composed, but no OnClick action while the
-        // specialty is blank (poll: composition timing varies under Robolectric).
-        // TEMP PROBE: dump button/field/state facts, then fail with them.
-        val btnNodes = composeRule.onAllNodesWithTag("startCompetenceBtn", useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        val btnCfg = btnNodes.firstOrNull()?.config
-        val fieldText = try {
-            composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsProperties.EditableText].text
-        } catch (e: Exception) { "<err:${e.javaClass.simpleName}>" }
-        throw AssertionError(
-            "btnProbe2 online=${state.isOnlineMode} dSpec='${state.data.specialty}' field='$fieldText' " +
-            "btnCount=${btnNodes.size} onClick=${btnCfg?.contains(SemanticsActions.OnClick)} " +
-            "disabled=${btnCfg?.contains(SemanticsProperties.Disabled)}"
-        )
+        // Start is disabled while the specialty is blank
+        // (poll: composition timing varies under Robolectric).
+        awaitCond("startDisabled") { startBtnDisabled() == true }
+        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsNotEnabled()
         composeRule.onNodeWithTag("specialtyField", useUnmergedTree = true)
             .performTextReplacement("إدارة الموارد البشرية")
-        // Typing the specialty enables Start (button gains its OnClick action).
-        awaitCond("startEnabled") { startBtnHasOnClick() }
+        // Typing the specialty enables Start.
+        awaitCond("startEnabled") { startBtnDisabled() == false }
+        composeRule.onNodeWithTag("startCompetenceBtn", useUnmergedTree = true).assertIsEnabled()
     }
 
     @Test
