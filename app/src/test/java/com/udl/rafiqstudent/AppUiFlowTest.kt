@@ -63,7 +63,8 @@ class AppUiFlowTest {
             .fetchSemanticsNodes().size
         if (clickables != 1) {
             val allText = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
-            throw AssertionError("tapProbe text='$text' clickables=$clickables textNodes=$allText")
+            val rootKids = try { composeRule.onRoot().fetchSemanticsNode().children.size } catch (e: Exception) { -1 }
+            throw AssertionError("tapProbe text='$text' clickables=$clickables textNodes=$allText rootKids=$rootKids")
         }
         composeRule.onNode(hasClickAction() and hasAnyDescendant(hasText(text))).performClick()
         composeRule.waitForIdle()
