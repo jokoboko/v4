@@ -219,6 +219,15 @@ main#app {
 textarea.glass-input { min-height: 84px; resize: vertical; line-height: 1.6; }
 input[type="number"].glass-input { direction: ltr; text-align: center; }
 
+/* Strict LTR isolation: API keys, endpoint URLs and raw HTTP diagnostics
+   stay left-to-right with isolated bidi embedding even in Arabic RTL UI. */
+.ltr-field {
+  direction: ltr !important;
+  text-align: left !important;
+  unicode-bidi: isolate;
+}
+input.ltr-field { letter-spacing: .02em; }
+
 .field-label { display: block; font-weight: 800; margin: 12px 0 6px; font-size: .92rem; }
 label > span { display: block; font-weight: 800; margin-bottom: 5px; font-size: .9rem; }
 .form-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
@@ -466,4 +475,69 @@ pre.output {
   #printArea.slides-mode .letter-doc { padding: 0; }
   @page slides { size: A4 landscape; margin: 0; }
   #printArea.slides-mode { page: slides; }
+}
+
+/* ── Flagship CP4: overscroll, collapsible sidebar, split studio, palette ── */
+html, body { overscroll-behavior-y: contain; }
+main#app { overscroll-behavior-y: contain; }
+.dock { transition: width .35s var(--spring); }
+.sb-toggle { display: none; }
+@media (min-width: 1024px) {
+  .sb-toggle { display: flex; }
+  body:not(.sb-collapsed) .dock { width: 234px; }
+  body:not(.sb-collapsed) .dock-btn { flex-direction: row; justify-content: flex-start; padding: 11px 14px; font-size: .86rem; }
+  body:not(.sb-collapsed) main#app { padding-inline-start: 268px; }
+}
+
+/* dual-pane split studio (Presenter / GPA / Thesis BMC) */
+.split-studio { display: flex; flex-direction: column; gap: 14px; }
+.split-studio .pane { min-width: 0; }
+@media (min-width: 760px) {
+  .split-studio { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .split-studio.split-eq { display: flex; flex-direction: column; }
+}
+@media (min-width: 1024px) {
+  .split-studio { grid-template-columns: 350px minmax(0, 1fr); }
+  .split-studio.split-eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split-studio .pane-sticky { position: sticky; top: 92px; }
+}
+@media (min-width: 1280px) {
+  .split-studio { grid-template-columns: 380px minmax(0, 1fr); }
+  main#app { max-width: 1180px; }
+}
+
+/* command palette */
+.palette { max-width: 620px; padding: 16px; }
+.pal-list { display: flex; flex-direction: column; gap: 4px; max-height: 48vh; overflow-y: auto; margin-top: 10px; }
+.pal-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: start; font-family: inherit; font-weight: 700; font-size: .95rem; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; }
+.pal-item.sel { background: var(--grad); color: #fff; box-shadow: 0 8px 20px rgba(99,102,241,.35); }
+.pal-item.sel .dim { color: rgba(255,255,255,.78); }
+.pal-hint { margin-top: 8px; text-align: center; }
+
+/* drag & drop import */
+#dropOverlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(8,10,26,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#dropOverlay[hidden] { display: none; }
+.drop-box { margin: 16px; padding: 34px 28px; border: 2px dashed #818cf8; border-radius: 24px; font-size: 1.15rem; font-weight: 800; text-align: center; background: rgba(20,24,48,.75); color: #fff; }
+
+/* install banner */
+.install-banner { position: fixed; z-index: 70; inset-inline: 12px; bottom: calc(var(--dock-h) + var(--safe-bottom) + 22px); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 18px; font-weight: 700; font-size: .92rem; }
+.install-banner[hidden] { display: none; }
+.ib-actions { display: flex; gap: 8px; flex-shrink: 0; }
+@media (min-width: 960px) { .install-banner { inset-inline-start: 118px; inset-inline-end: 16px; bottom: 16px; width: min(560px, calc(100% - 140px)); } }
+@media (min-width: 1024px) { body:not(.sb-collapsed) .install-banner { inset-inline-start: 268px; width: min(560px, calc(100% - 295px)); } }
+
+/* dictation + wake-lock buttons */
+.mic-btn { margin-inline-start: 8px; padding: 6px 11px; flex-shrink: 0; }
+.mic-btn.recording { background: #dc2626; color: #fff; border-color: #dc2626; animation: micPulse 1s ease-in-out infinite; }
+@keyframes micPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+.wake-btn.on { background: var(--grad); color: #fff; border-color: transparent; }
+
+/* small-screen & tablet breakpoint tuning */
+@media (max-width: 400px) {
+  .page-head h1 { font-size: 1.3rem; }
+  .card { padding: 14px; }
+  .pal-item { font-size: .88rem; }
+}
+@media (min-width: 768px) and (max-width: 959px) {
+  .dock-btn { font-size: .72rem; }
 }
