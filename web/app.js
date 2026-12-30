@@ -43,7 +43,9 @@
     ta.remove();
   }
   function download(name, content, type) {
-    var blob = new Blob([content], { type: type || 'text/plain;charset=utf-8' });
+    var blob = (typeof Blob !== 'undefined' && content instanceof Blob)
+      ? content
+      : new Blob([content], { type: type || 'text/plain;charset=utf-8' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click();
@@ -395,7 +397,13 @@
       '<div class="stat"><div class="num">' + (s1.creditsGot + s2.creditsGot) + '/' + (s1.creditsAll + s2.creditsAll) + '</div><div class="lbl">' + esc(tr('الأرصدة المكتسبة', 'Crédits acquis', 'Earned credits')) + '</div></div>' +
       '</div>' +
       '<span class="pill ' + pillCls + '">' + esc(decision) + '</span>' +
-      (allDebts.length ? '<p class="dim small mt">' + esc(tr('وحدات في دين (أقل من 10/20):', 'Modules en dette (<10/20) :', 'Debt modules (<10/20):')) + ' ' + esc(allDebts.join('، ')) + '</p>' : '');
+      (allDebts.length ? '<p class="dim small mt">' + esc(tr('وحدات في دين (أقل من 10/20):', 'Modules en dette (<10/20) :', 'Debt modules (<10/20):')) + ' ' + esc(allDebts.join('، ')) + '</p>' : '') +
+      '<div class="mt"><button type="button" class="btn btn-glass" id="gpaShare">' + esc(tr('مشاركة المعدل', 'Partager la moyenne', 'Share GPA')) + '</button></div>';
+    var gpaShareBtn = document.getElementById('gpaShare');
+    if (gpaShareBtn) gpaShareBtn.addEventListener('click', function () {
+      var txt = tr('المعدل السنوي: ', 'Moyenne annuelle : ', 'Annual average: ') + fmt2(annual) + '/20 (' + decision + ')\nS1: ' + (s1.has ? fmt2(s1.avg) : '—') + ' • S2: ' + (s2.has ? fmt2(s2.avg) : '—') + '\n' + tr('الأرصدة: ', 'Crédits : ', 'Credits: ') + (s1.creditsGot + s2.creditsGot) + '/' + (s1.creditsAll + s2.creditsAll) + (allDebts.length ? '\n' + tr('ديون: ', 'Dettes : ', 'Debts: ') + allDebts.join('، ') : '');
+      shareText(tr('نتيجتي الجامعية', 'Mes résultats universitaires', 'My university results'), txt);
+    });
   }
 
   /* ─────────────────── Branch 2: Inventor Lab (7 tools) ──────────────── */
@@ -752,7 +760,28 @@
     root.innerHTML =
       '<div class="page-head"><h1>' + esc(tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab')) + '</h1>' +
       '<p>' + esc(tr('سبع أدوات عملية: توليد أوفلاين جاهز دائماً، وذكاء اصطناعي عند توفر مفتاحك الشخصي.', 'Sept outils : modèles hors-ligne toujours prêts, IA si tu as ta clé.', 'Seven tools: always-ready offline templates, plus AI when your key is set.')) + '</p></div>' +
+      '<div class="card"><h3>' + esc(tr('قراءة صورة (سبورة/مخطط)', 'Lire une photo (tableau/schéma)', 'Read a photo (whiteboard/diagram)')) + '</h3>' +
+      '<button type="button" class="btn btn-glass" id="invPhotoBtn">📷 ' + esc(tr('تصوير / رفع صورة محاضرة أو مخطط', 'Photo du cours / schéma', 'Photo of lecture / diagram')) + '</button>' +
+      '<input type="file" id="invPhoto" accept="image/*" capture="environment" hidden></div>' +
       TOOLS.map(toolCardHtml).join('');
+
+    var invPhotoBtn = $('#invPhotoBtn'), invPhotoIn = $('#invPhoto');
+    if (invPhotoBtn && invPhotoIn) invPhotoBtn.addEventListener('click', function () { invPhotoIn.click(); });
+    if (invPhotoIn) invPhotoIn.addEventListener('change', function () {
+      var f = invPhotoIn.files && invPhotoIn.files[0];
+      invPhotoIn.value = '';
+      if (!f) return;
+      toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
+      photoTextFromFile(f).then(function (txt) {
+        if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
+        var target = document.querySelector('#tool-studio [data-k="problem"]') || document.querySelector('#inventorRoot [data-k="problem"]');
+        if (target) target.value = txt;
+        else createDeckFromText(tr('صورة مخترع', 'Photo inventeur', 'Inventor photo'), txt);
+        toast(tr('تمت إضافة النص المستخرج ✓', 'Texte extrait ajouté ✓', 'Extracted text added ✓'), 'ok');
+      }).catch(function () {
+        toast(tr('تعذّرت قراءة الصورة (OCR/AI) — حاول مجدداً', 'Échec OCR/IA — réessaie', 'Could not read image (OCR/AI) — try again'), 'err');
+      });
+    });
 
     TOOLS.forEach(function (tool) {
       var out = document.getElementById('tool-out-' + tool.id);
@@ -905,6 +934,8 @@
       '<button type="button" class="btn btn-primary" id="acSumAi">' + esc(tr('تلخيص بالذكاء الاصطناعي', 'Résumer par IA', 'Summarize with AI')) + '</button>' +
       '<button type="button" class="btn btn-glass" id="acCardsOff" disabled>' + esc(tr('بطاقات تعليمية', 'Flashcards', 'Flashcards')) + '</button>' +
       '<button type="button" class="btn btn-glass" id="acMcqOff" disabled>' + esc(tr('أسئلة MCQ', 'Questions QCM', 'MCQ questions')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="acPhotoBtn">📷 ' + esc(tr('تصوير / رفع صورة محاضرة أو مخطط', 'Photo du cours / schéma', 'Photo of lecture / diagram')) + '</button>' +
+      '<input type="file" id="acPhoto" accept="image/*" capture="environment" hidden>' +
       '</div>' +
       '<pre class="output mt" id="acSummary" hidden></pre>' +
       '<div id="acCardsBox" class="mt"></div>' +
@@ -942,6 +973,23 @@
     $('#plExam').value = tmr.toISOString().slice(0, 10);
 
     function lectureText() { return $('#acLecture').value.trim(); }
+    var acPhotoBtn = $('#acPhotoBtn'), acPhotoIn = $('#acPhoto');
+    if (acPhotoBtn && acPhotoIn) acPhotoBtn.addEventListener('click', function () { acPhotoIn.click(); });
+    if (acPhotoIn) acPhotoIn.addEventListener('change', function () {
+      var f = acPhotoIn.files && acPhotoIn.files[0];
+      acPhotoIn.value = '';
+      if (!f) return;
+      toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
+      photoTextFromFile(f).then(function (txt) {
+        if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
+        var ta = $('#acLecture');
+        ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + txt;
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        toast(tr('تمت إضافة النص المستخرج للمحاضرة ✓', 'Texte extrait ajouté au cours ✓', 'Extracted text added to lecture ✓'), 'ok');
+      }).catch(function () {
+        toast(tr('تعذّرت قراءة الصورة (OCR/AI) — حاول مجدداً', 'Échec OCR/IA — réessaie', 'Could not read image (OCR/AI) — try again'), 'err');
+      });
+    });
     function setSummary(text) {
       var s = $('#acSummary');
       acadState.summary = text;
@@ -1456,7 +1504,9 @@
       }).join('') + '</div></div><div class="pane"><div class="card"><div class="row gap" style="justify-content:space-between"><h3 style="margin:0">' +
       esc(tr('نموذج العمل التجاري BMC — 9 كتل', 'Business Model Canvas — 9 blocs', 'Business Model Canvas — 9 blocks')) + '</h3>' +
       '<button type="button" class="btn btn-primary" id="bmcToDeck">' + esc(tr('تصدير إلى مُعرِض', 'Exporter vers Présentateur', 'Export to Presenter')) + '</button>' +
-      '<button type="button" class="btn btn-glass" id="bmcPptx">' + esc(tr('تصدير PowerPoint (.pptx)', 'Exporter PowerPoint (.pptx)', 'Export PowerPoint (.pptx)')) + '</button></div>' +
+      '<button type="button" class="btn btn-glass" id="bmcPptx">' + esc(tr('تصدير PowerPoint (.pptx)', 'Exporter PowerPoint (.pptx)', 'Export PowerPoint (.pptx)')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="bmcPng">' + esc(tr('تصدير صور (PNG)', 'Exporter images (PNG)', 'Export images (PNG)')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="bmcDoc">' + esc(tr('تصدير Word (.doc)', 'Exporter Word (.doc)', 'Export Word (.doc)')) + '</button></div>' +
       '<div class="bmc-grid mt">' +
       BMC_BLOCKS.map(function (b) {
         return '<div class="card bmc-block" style="margin:0"><h4>' + esc(b[1]) + '</h4>' +
@@ -1504,6 +1554,20 @@
         slides: BMC_BLOCKS.map(function (b) { return { type: 'text', title: b[1], subtitle: '', notes: '', body: state.bmc[b[0]] || '' }; }),
       };
       exportDeckPptx(tmpDeck);
+    });
+    var bmcPngBtn = $('#bmcPng');
+    if (bmcPngBtn) bmcPngBtn.addEventListener('click', function () {
+      exportDeckPng({
+        name: tr('نموذج BMC — مشروع 1275', 'Canvas BMC — Projet 1275', 'BMC Canvas — 1275 Project'),
+        slides: BMC_BLOCKS.map(function (b) { return { type: 'text', title: b[1], subtitle: '', notes: '', body: state.bmc[b[0]] || '' }; }),
+      });
+    });
+    var bmcDocBtn = $('#bmcDoc');
+    if (bmcDocBtn) bmcDocBtn.addEventListener('click', function () {
+      downloadDoc({
+        name: tr('نموذج BMC — مشروع 1275', 'Canvas BMC — Projet 1275', 'BMC Canvas — 1275 Project'),
+        slides: BMC_BLOCKS.map(function (b) { return { type: 'text', title: b[1], subtitle: '', notes: '', body: state.bmc[b[0]] || '' }; }),
+      });
     });
     $('#bmcToDeck').addEventListener('click', function () {
       var slides = BMC_BLOCKS.map(function (b) {
@@ -1719,6 +1783,7 @@
     } else {
       h += '<div class="sbody">' + esc(slide.body || '') + '</div>';
     }
+    if (slide.image) h += '<img class="slide-img" src="' + slide.image + '" alt="">';
     return h;
   }
   function slideHTML(slide, zoomPct) {
@@ -1768,6 +1833,13 @@
         fields += '<label><span>' + esc(tr('المحتوى', 'Contenu', 'Body')) + '</span><textarea id="slBody" class="glass-input" style="min-height:160px">' + esc(slide.body || '') + '</textarea></label>';
       }
       fields += '<label><span>' + esc(tr('ملاحظات المتحدث (لا تظهر في الشريحة)', 'Notes du présentateur (hors diapo)', 'Speaker notes (not on slide)')) + '</span><textarea id="slNotes" class="glass-input" placeholder="' + esc(tr('نقاط تشرحها شفهياً…', 'Points à expliquer à l’oral…', 'Points to explain verbally…')) + '">' + esc(slide.notes || '') + '</textarea></label>';
+      fields += '<label><span>' + esc(tr('الصورة (اختياري)', 'Image (optionnel)', 'Image (optional)')) + '</span>' +
+        '<div class="img-drop" id="slImgDrop">' +
+        (slide.image ? '<img class="sl-thumb" src="' + slide.image + '" alt="">' : '') +
+        '<div class="row gap mt"><button type="button" class="btn btn-glass" id="slImgPick">📷 + ' + esc(tr('صورة', 'Image', 'Image')) + '</button>' +
+        (slide.image ? '<button type="button" class="btn btn-danger" id="slImgRemove">' + esc(tr('إزالة الصورة', 'Retirer l’image', 'Remove image')) + '</button>' : '') +
+        '</div><input type="file" id="slImgFile" accept="image/*" hidden>' +
+        '<p class="dim small mt">' + esc(tr('أو اسحب صورة وأفلتها هنا', 'ou glisse une image ici', 'or drag & drop an image here')) + '</p></div></label>';
 
       editorHtml =
         '<div class="card"><h3>' + esc(tr('تحرير الشريحة', 'Édition de la diapo', 'Slide editor')) + '</h3>' +
@@ -1797,6 +1869,8 @@
         '<button type="button" class="btn btn-primary" id="deckShow">' + esc(tr('عرض كامل الشاشة', 'Plein écran', 'Fullscreen show')) + '</button>' +
         '<button type="button" class="btn btn-glass" id="deckHtml">' + esc(tr('تحميل HTML مستقل', 'Télécharger HTML', 'Download standalone HTML')) + '</button>' +
         '<button type="button" class="btn btn-primary" id="deckPptx">' + esc(tr('تصدير PowerPoint (.pptx)', 'Exporter PowerPoint (.pptx)', 'Export PowerPoint (.pptx)')) + '</button>' +
+        '<button type="button" class="btn btn-glass" id="deckPng">' + esc(tr('تصدير صور (PNG)', 'Exporter images (PNG)', 'Export images (PNG)')) + '</button>' +
+        '<button type="button" class="btn btn-glass" id="deckShare">' + esc(tr('مشاركة', 'Partager', 'Share')) + '</button>' +
         '<button type="button" class="btn btn-glass" id="deckPrint">' + esc(tr('طباعة / PDF', 'Imprimer / PDF', 'Print / PDF')) + '</button>' +
         (('wakeLock' in navigator) ? '<button type="button" class="btn btn-glass wake-btn' + (wakeOn ? ' on' : '') + '" id="deckWake">' + esc(tr('إبقاء الشاشة مضيئة', 'Garder l’écran allumé', 'Keep screen awake')) + '</button>' : '') +
         '</div></div>';
@@ -2038,6 +2112,38 @@
       setWakeOn(!wakeOn);
       deckWakeBtn.classList.toggle('on', wakeOn);
     });
+    var pngBtn = $('#deckPng');
+    if (pngBtn) pngBtn.addEventListener('click', function () { exportDeckPng(deck); });
+    var deckShareBtn = $('#deckShare');
+    if (deckShareBtn) deckShareBtn.addEventListener('click', function () {
+      var lines = deck.slides.map(function (s, i) {
+        return (i + 1) + '. ' + (s.title || '') + (s.body ? ' — ' + String(s.body).split('\n')[0] : '');
+      });
+      shareText(deck.name, lines.join('\n'));
+    });
+    var slImgPick = $('#slImgPick'), slImgFile = $('#slImgFile');
+    if (slImgPick && slImgFile) slImgPick.addEventListener('click', function () { slImgFile.click(); });
+    if (slImgFile) slImgFile.addEventListener('change', function () {
+      var f = slImgFile.files && slImgFile.files[0];
+      if (f) attachSlideImage(f);
+      slImgFile.value = '';
+    });
+    var slImgDrop = $('#slImgDrop');
+    if (slImgDrop) {
+      slImgDrop.addEventListener('dragover', function (e) { e.preventDefault(); slImgDrop.classList.add('drag-over'); });
+      slImgDrop.addEventListener('dragleave', function () { slImgDrop.classList.remove('drag-over'); });
+      slImgDrop.addEventListener('drop', function (e) {
+        e.preventDefault(); e.stopPropagation(); slImgDrop.classList.remove('drag-over');
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f && /^image\//.test(f.type || '')) attachSlideImage(f);
+      });
+    }
+    var slImgRemove = $('#slImgRemove');
+    if (slImgRemove) slImgRemove.addEventListener('click', function () {
+      var d2 = activeDeck();
+      if (d2 && d2.slides[presState.slideIdx]) d2.slides[presState.slideIdx].image = null;
+      saveState(); renderPresenter();
+    });
     var printBtn = $('#deckPrint');
     if (printBtn) printBtn.addEventListener('click', function () {
       var html = deck.slides.map(function (s) { return slideHTML(s); }).join('');
@@ -2108,6 +2214,7 @@
       } else {
         inner += bodyHtml(s.body);
       }
+      if (s.image) inner += '<img class="slide-img" src="' + s.image + '" alt="">';
       var notes = s.notes ? '<aside class="notes"><strong>' + esc(labels.notes) + '</strong><div>' + esc(s.notes).replace(/\n/g, '<br>') + '</div></aside>' : '';
       return '<section class="slide' + (i === 0 ? ' on' : '') + '">' + inner + notes + '</section>';
     }).join('\n');
@@ -2125,6 +2232,7 @@
       '.slide p{font-size:var(--fs,32pt);line-height:1.65;margin:.25em 0}',
       '.slide ul{font-size:var(--fs,32pt);line-height:1.65;margin:.2em 0;padding-inline-start:1.2em}',
       '.slide svg{max-width:min(100%,900px);max-height:52vh;margin:0 auto;height:auto}',
+      '.slide-img{max-width:min(100%,880px);max-height:44vh;border-radius:14px;margin:14px auto 0;object-fit:contain;box-shadow:0 10px 30px rgba(0,0,0,.35)}',
       '.slide table{border-collapse:collapse;font-size:calc(var(--fs,32pt)*.85);width:100%}',
       '.slide th,.slide td{border:1px solid rgba(148,163,184,.55);padding:.35em .5em;text-align:center}',
       '.slide th{background:#1e293b;color:#facc15}body.light .slide th{background:#eef2ff;color:#3730a3}',
@@ -2210,19 +2318,22 @@
           sl.addText(s.subtitle, { x: 0.6, y: y, w: 12.1, h: 0.6, fontSize: 20, color: 'E2E8F0', fontFace: 'Cairo', align: align, rtlMode: rtl });
           y += 0.8;
         }
+        var hasImg = !!s.image;
+        var txtW = hasImg ? 7.6 : 12.1;
+        var txtX = hasImg ? (rtl ? 5.1 : 0.6) : 0.6;
         if (s.type === 'table' && s.table) {
           var rows = [(s.table.headers || []).map(function (h) { return { text: String(h), options: { bold: true, fill: { color: '6366F1' }, color: 'FFFFFF' } }; })]
             .concat((s.table.rows || []).map(function (r) {
               return r.map(function (c) { return { text: String(c), options: { color: 'F8FAFC' } }; });
             }));
-          sl.addTable(rows, { x: 0.6, y: y, w: 12.1, h: 4.6, fontSize: 16, fontFace: 'Cairo', border: { pt: 1, color: '475569' }, fill: { color: '1E293B' }, align: 'center', valign: 'middle', rtlMode: rtl });
+          sl.addTable(rows, { x: txtX, y: y, w: txtW, h: hasImg ? 3.0 : 4.6, fontSize: 16, fontFace: 'Cairo', border: { pt: 1, color: '475569' }, fill: { color: '1E293B' }, align: 'center', valign: 'middle', rtlMode: rtl });
         } else if (s.type === 'chart' && s.chart) {
           var data = parseChartData(s.chart.data || '');
           if (data.length) {
             var ctype = s.chart.kind === 'pie' ? pptx.charts.PIE : (s.chart.kind === 'line' ? pptx.charts.LINE : pptx.charts.BAR);
             sl.addChart(ctype,
               [{ name: s.title || 'data', labels: data.map(function (d) { return d.label; }), values: data.map(function (d) { return d.value; }) }],
-              { x: 0.9, y: y, w: 11.5, h: 4.7, chartColors: PALETTE.map(function (c) { return c.replace('#', ''); }), showValue: true, showLegend: s.chart.kind === 'pie', legendPos: 'b', catAxisLabelFontSize: 13, valAxisLabelFontSize: 11, rtlMode: rtl });
+              { x: hasImg ? txtX + 0.2 : 0.9, y: y, w: hasImg ? txtW - 0.3 : 11.5, h: hasImg ? 3.0 : 4.7, chartColors: PALETTE.map(function (c) { return c.replace('#', ''); }), showValue: true, showLegend: s.chart.kind === 'pie', legendPos: 'b', catAxisLabelFontSize: 13, valAxisLabelFontSize: 11, rtlMode: rtl });
           }
           if (s.body) sl.addText(s.body, { x: 0.6, y: y + 4.75, w: 12.1, h: 0.8, fontSize: 15, color: 'E2E8F0', fontFace: 'Cairo', align: align, rtlMode: rtl });
         } else {
@@ -2231,9 +2342,10 @@
             var runs = lines.map(function (l) {
               return { text: l.trim().replace(/^[-•*]\s*/, ''), options: { bullet: true, breakLine: true, fontSize: 21, color: 'FFFFFF', fontFace: 'Cairo', rtlMode: rtl } };
             });
-            sl.addText(runs, { x: 0.7, y: y, w: 11.9, h: 5.1, align: align, valign: 'top', lineSpacing: 36 });
+            sl.addText(runs, { x: hasImg ? txtX : 0.7, y: y, w: hasImg ? txtW : 11.9, h: hasImg ? 2.9 : 5.1, align: align, valign: 'top', lineSpacing: 36 });
           }
         }
+        if (hasImg) { try { sl.addImage({ data: s.image, x: rtl ? 0.6 : 8.63, y: 4.62, w: 4.1, h: 2.5 }); } catch (e) {} }
         if (s.notes && sl.addNotes) { try { sl.addNotes(String(s.notes)); } catch (e) {} }
       });
       var fname = (deck.name || 'presentation').replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 60) || 'presentation';
@@ -2266,6 +2378,7 @@
   /* ─────────────────── Branch 7: Marketplace ─────────────────────────── */
   var mktFilter = { q: '', cat: 'all' };
   var mktEditing = null;
+  var mkPhotoData = '';
   var MK_CATS = [
     ['books', tr('كتب جامعية', 'Livres universitaires', 'University books')],
     ['refs', tr('مراجع مترجمة', 'Références traduites', 'Translated references')],
@@ -2372,6 +2485,8 @@
       '<label><span>' + esc(tr('الحالة', 'État', 'Condition')) + '</span><input id="mkCond" class="glass-input" placeholder="' + esc(tr('جديد / مستعمل', 'Neuf / Occasion', 'New / Used')) + '"></label>' +
       '<label><span>' + esc(tr('التواصل (بريد/هاتف)', 'Contact (e-mail/tél.)', 'Contact (email/phone)')) + '</span><input id="mkContact" class="glass-input"></label>' +
       '<label><span>' + esc(tr('الوصف', 'Description', 'Description')) + '</span><input id="mkDesc" class="glass-input"></label>' +
+      '<label><span>' + esc(tr('الصورة (اختياري)', 'Photo (optionnel)', 'Photo (optional)')) + '</span><input type="file" id="mkImg" accept="image/*" class="glass-input"></label>' +
+      '<div id="mkImgPrev" class="mt"></div>' +
       '</div>' +
       '<div class="row gap"><button type="button" class="btn btn-primary" id="mkSave">' + esc(tr('حفظ الإعلان', 'Enregistrer', 'Save listing')) + '</button>' +
       (mktEditing ? '<button type="button" class="btn btn-ghost" id="mkCancel">' + esc(tr('إلغاء', 'Annuler', 'Cancel')) + '</button>' : '') +
@@ -2391,6 +2506,7 @@
       $('#mkCond').value = editing.cond || '';
       $('#mkContact').value = editing.contact || '';
       $('#mkDesc').value = editing.desc || '';
+      mkPhotoData = editing.image || '';
     }
     function renderList() {
       var q = mktFilter.q.trim().toLowerCase();
@@ -2406,12 +2522,13 @@
           '<span class="price">' + (num(l.price) > 0 ? fmt2(num(l.price)) + ' ' + esc(tr('دج', 'DA', 'DZD')) : esc(tr('مجاني', 'Gratuit', 'Free'))) + '</span></div>' +
           '<h3 style="margin:8px 0 4px">' + esc(l.title) + '</h3>' +
           '<p class="dim small" style="margin:0">' + esc(l.desc || '') + '</p>' +
+          (l.image ? '<img class="mk-thumb" src="' + l.image + '" alt="">' : '') +
           '<p class="dim small">' + esc(tr('الحالة:', 'État :', 'Condition:')) + ' ' + esc(l.cond || '—') + '<br>' + esc(tr('التواصل:', 'Contact :', 'Contact:')) + ' ' + esc(l.contact || '—') + '</p>' +
           '<div class="row gap"><button type="button" class="btn btn-glass" data-mk-edit="' + l.id + '">' + esc(tr('تعديل', 'Modifier', 'Edit')) + '</button>' +
           '<button type="button" class="btn btn-danger" data-mk-del="' + l.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div></div>';
       }).join('') : '<p class="dim">' + esc(tr('لا إعلانات مطابقة.', 'Aucune annonce correspondante.', 'No matching listings.')) + '</p>';
       $$('#mkList [data-mk-edit]').forEach(function (b) {
-        b.addEventListener('click', function () { mktEditing = b.getAttribute('data-mk-edit'); renderMarket(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        b.addEventListener('click', function () { mktEditing = b.getAttribute('data-mk-edit'); var ed = state.listings.find(function (x) { return x.id === mktEditing; }); mkPhotoData = (ed && ed.image) || ''; renderMarket(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       });
       $$('#mkList [data-mk-del]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -2420,6 +2537,19 @@
         });
       });
     }
+    function renderMkPhotoPrev() {
+      var box = $('#mkImgPrev');
+      if (box) box.innerHTML = mkPhotoData ? '<img class="mk-thumb-lg" src="' + mkPhotoData + '" alt="">' : '';
+    }
+    renderMkPhotoPrev();
+    var mkImgIn = $('#mkImg');
+    if (mkImgIn) mkImgIn.addEventListener('change', function () {
+      var f = mkImgIn.files && mkImgIn.files[0];
+      if (!f) return;
+      compressImageFile(f, 640, 0.82).then(function (duri) {
+        mkPhotoData = duri; renderMkPhotoPrev();
+      }).catch(function () { toast(tr('تعذّر قراءة الصورة', 'Image illisible', 'Could not read image'), 'err'); });
+    });
     renderList();
     $('#mkSearch').addEventListener('input', function () { mktFilter.q = this.value; renderList(); });
     $('#mkFilterCat').addEventListener('change', function () { mktFilter.cat = this.value; renderList(); });
@@ -2428,7 +2558,7 @@
       if (!title) { toast(tr('العنوان مطلوب', 'Titre requis', 'Title required'), 'err'); return; }
       var data = {
         title: title, cat: $('#mkCat').value, price: num($('#mkPrice').value, 0),
-        cond: $('#mkCond').value.trim(), contact: $('#mkContact').value.trim(), desc: $('#mkDesc').value.trim(),
+        cond: $('#mkCond').value.trim(), contact: $('#mkContact').value.trim(), desc: $('#mkDesc').value.trim(), image: mkPhotoData || '',
       };
       if (mktEditing) {
         var it = state.listings.find(function (l) { return l.id === mktEditing; });
@@ -2438,11 +2568,12 @@
         state.listings.unshift(data);
       }
       mktEditing = null;
+      mkPhotoData = '';
       saveState(); renderMarket();
       toast(tr('حُفظ الإعلان ✓', 'Annonce enregistrée ✓', 'Listing saved ✓'), 'ok');
     });
     var cancel = $('#mkCancel');
-    if (cancel) cancel.addEventListener('click', function () { mktEditing = null; renderMarket(); });
+    if (cancel) cancel.addEventListener('click', function () { mktEditing = null; mkPhotoData = ''; renderMarket(); });
 
     // wallet / paid summaries / micro-gigs / escrow (Android Branch 7 economy)
     $$('#marketRoot [data-topup]').forEach(function (b) {
@@ -2924,6 +3055,222 @@
   }
 
   /* ─────────────────── boot ──────────────────────────────────────────── */
+  /* ── Photos: slide images, PNG export, OCR + AI-vision reader ─────────── */
+  function compressImageFile(file, maxDim, quality) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          var scale = Math.min(1, maxDim / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          var cv = document.createElement('canvas');
+          cv.width = cw; cv.height = ch;
+          var cx = cv.getContext('2d');
+          cx.drawImage(img, 0, 0, cw, ch);
+          resolve(cv.toDataURL('image/jpeg', quality == null ? 0.82 : quality));
+        } catch (e) { reject(e); }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('IMG_LOAD')); };
+      img.src = url;
+    });
+  }
+  function ocrExtractText(imageSource) {
+    return new Promise(function (resolve, reject) {
+      if (typeof window.Tesseract === 'undefined' || !window.Tesseract.recognize) { reject(new Error('OCR_UNAVAILABLE')); return; }
+      var lg = lang() === 'fr' ? 'fra' : (lang() === 'en' ? 'eng' : 'ara');
+      window.Tesseract.recognize(imageSource, lg).then(function (res) {
+        resolve(((res && res.data && res.data.text) || '').trim());
+      }).catch(reject);
+    });
+  }
+  function photoTextFromFile(file) {
+    return compressImageFile(file, 1280, 0.82).then(function (dataUri) {
+      var prompt = tr('استخرج كل النص الظاهر في هذه الصورة حرفياً، وحافظ على العناوين والأسطر. إن وُجد مخطط أو رسم فصِفه باختصار بعد النص.', 'Extrais fidèlement tout le texte visible dans cette image, titres et lignes inclus. Si un schéma existe, décris-le brièvement après le texte.', 'Transcribe ALL visible text in this image faithfully, preserving headings and lines. If there is a diagram, briefly describe it after the text.');
+      var canVision = !!(window.RafiqAI && window.RafiqAI.visionSupported && window.RafiqAI.visionSupported());
+      var visionP = canVision
+        ? window.RafiqAI.chatVision(prompt, dataUri, 2048)
+        : Promise.reject(new Error('VISION_OFF'));
+      return visionP.catch(function () { return ocrExtractText(dataUri); });
+    });
+  }
+  function attachSlideImage(file) {
+    var d = activeDeck();
+    if (!d || !d.slides[presState.slideIdx]) return;
+    compressImageFile(file, 1280, 0.82).then(function (dataUri) {
+      d.slides[presState.slideIdx].image = dataUri;
+      saveState(); renderPresenter();
+      toast(tr('أُضيفت الصورة للشريحة ✓', 'Image ajoutée à la diapo ✓', 'Image added to slide ✓'), 'ok');
+    }).catch(function () {
+      toast(tr('تعذّر قراءة الصورة', 'Image illisible', 'Could not read image'), 'err');
+    });
+  }
+  function wrapTextPng(cx, text, x, y, maxW, lh, maxLines) {
+    var words = String(text || '').split(/\s+/).filter(Boolean);
+    var line = '', lines = [];
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (cx.measureText(test).width > maxW && line) {
+        lines.push(line); line = words[i];
+        if (lines.length >= maxLines) break;
+      } else line = test;
+    }
+    if (line && lines.length < maxLines) lines.push(line);
+    lines.forEach(function (ln, li) { cx.fillText(ln, x, y + li * lh); });
+    return y + lines.length * lh;
+  }
+  function drawTablePng(cx, t, x, y, w) {
+    var headers = t.headers || [], rows = t.rows || [];
+    var cols = Math.max(1, headers.length);
+    var cw = w / cols, ch = 54;
+    cx.textAlign = 'center';
+    cx.font = '700 30px Cairo, sans-serif';
+    headers.forEach(function (hdr, ci) {
+      cx.fillStyle = '#1e293b'; cx.fillRect(x + ci * cw, y, cw, ch);
+      cx.strokeStyle = 'rgba(148,163,184,.6)'; cx.strokeRect(x + ci * cw, y, cw, ch);
+      cx.fillStyle = '#facc15'; cx.fillText(String(hdr), x + ci * cw + cw / 2, y + 12);
+    });
+    cx.font = '400 28px Cairo, sans-serif';
+    rows.forEach(function (r, ri) {
+      var ry = y + ch * (ri + 1);
+      r.forEach(function (c, ci) {
+        cx.fillStyle = ri % 2 ? 'rgba(30,41,59,.55)' : 'rgba(15,23,42,.55)';
+        cx.fillRect(x + ci * cw, ry, cw, ch);
+        cx.strokeStyle = 'rgba(148,163,184,.6)'; cx.strokeRect(x + ci * cw, ry, cw, ch);
+        cx.fillStyle = '#ffffff'; cx.fillText(String(c), x + ci * cw + cw / 2, ry + 12);
+      });
+    });
+    return y + ch * (rows.length + 1) + 10;
+  }
+  function drawChartPng(cx, chart, x, y, w, h) {
+    var data = parseChartData(chart.data || '');
+    if (!data.length) return y;
+    var max = Math.max.apply(null, data.map(function (d) { return d.value; })) || 1;
+    var kind = chart.kind || 'bar';
+    var baseY = y + h - 46;
+    cx.textAlign = 'center';
+    if (kind === 'pie') {
+      var cxp = x + w / 2, cyp = y + h / 2 - 10, r = Math.min(w, h) / 2 - 30;
+      var total = data.reduce(function (a, d) { return a + d.value; }, 0) || 1;
+      var ang = -Math.PI / 2;
+      data.forEach(function (d, i) {
+        var sweep = (d.value / total) * Math.PI * 2;
+        cx.beginPath(); cx.moveTo(cxp, cyp);
+        cx.arc(cxp, cyp, r, ang, ang + sweep); cx.closePath();
+        cx.fillStyle = PALETTE[i % PALETTE.length]; cx.fill();
+        ang += sweep;
+      });
+      cx.fillStyle = '#ffffff'; cx.font = '400 26px Cairo, sans-serif';
+      cx.fillText(data.map(function (d) { return d.label + ': ' + d.value; }).join('  •  '), x + w / 2, baseY + 8);
+      return baseY + 34;
+    }
+    if (kind === 'line') {
+      cx.strokeStyle = '#818cf8'; cx.lineWidth = 5; cx.beginPath();
+      data.forEach(function (d, i) {
+        var px = x + 40 + (w - 80) * (data.length === 1 ? 0.5 : i / (data.length - 1));
+        var py = baseY - (d.value / max) * (h - 120);
+        if (i === 0) cx.moveTo(px, py); else cx.lineTo(px, py);
+        cx.fillStyle = PALETTE[i % PALETTE.length];
+        cx.beginPath(); cx.arc(px, py, 9, 0, Math.PI * 2); cx.fill();
+      });
+      cx.stroke();
+    } else {
+      var gap = (w - 80) / Math.max(1, data.length);
+      var bw = Math.min(150, gap * 0.62);
+      data.forEach(function (d, i) {
+        var bh = (d.value / max) * (h - 130);
+        var bx = x + 40 + i * gap + (gap - bw) / 2;
+        cx.fillStyle = PALETTE[i % PALETTE.length];
+        cx.fillRect(bx, baseY - bh, bw, bh);
+        cx.fillStyle = '#ffffff'; cx.font = '700 28px Cairo, sans-serif';
+        cx.fillText(String(d.value), bx + bw / 2, baseY - bh - 36);
+      });
+    }
+    cx.strokeStyle = 'rgba(226,232,240,.7)'; cx.lineWidth = 3;
+    cx.beginPath(); cx.moveTo(x + 30, baseY); cx.lineTo(x + w - 30, baseY); cx.stroke();
+    cx.fillStyle = '#e2e8f0'; cx.font = '400 26px Cairo, sans-serif';
+    var step = Math.max(1, Math.floor(data.length / 8));
+    data.forEach(function (d, i) {
+      if (i % step) return;
+      var px = kind === 'line'
+        ? x + 40 + (w - 80) * (data.length === 1 ? 0.5 : i / (data.length - 1))
+        : x + 40 + i * ((w - 80) / Math.max(1, data.length)) + ((w - 80) / Math.max(1, data.length)) / 2;
+      cx.fillText(String(d.label).slice(0, 14), px, baseY + 10);
+    });
+    return baseY + 44;
+  }
+  function renderSlidePng(slide, idx, total, base) {
+    return new Promise(function (resolve) {
+      var W = 1920, H = 1080, rtl = lang() === 'ar';
+      function draw(img) {
+        try {
+          var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+          var cx = cv.getContext('2d');
+          if (!cx) { resolve(); return; }
+          cx.fillStyle = '#0b0f19'; cx.fillRect(0, 0, W, H);
+          cx.textBaseline = 'top';
+          var tx = rtl ? W - 110 : 110;
+          cx.textAlign = rtl ? 'right' : 'left';
+          var y = 64;
+          cx.fillStyle = '#facc15'; cx.font = '900 62px Cairo, sans-serif';
+          y = wrapTextPng(cx, slide.title || '', tx, y, W - 220, 76, 3) + 18;
+          if (slide.subtitle) {
+            cx.fillStyle = '#e2e8f0'; cx.font = '700 36px Cairo, sans-serif';
+            y = wrapTextPng(cx, slide.subtitle, tx, y, W - 220, 48, 2) + 14;
+          }
+          if (slide.type === 'table' && slide.table) {
+            drawTablePng(cx, slide.table, 110, y, W - 220);
+          } else if (slide.type === 'chart' && slide.chart) {
+            var yy = drawChartPng(cx, slide.chart, 110, y, W - 220, 460);
+            if (slide.body) {
+              cx.textAlign = rtl ? 'right' : 'left';
+              cx.fillStyle = '#ffffff'; cx.font = '400 32px Cairo, sans-serif';
+              wrapTextPng(cx, slide.body, tx, yy + 16, W - 220, 44, 3);
+            }
+          } else if (slide.body) {
+            cx.fillStyle = '#ffffff'; cx.font = '400 34px Cairo, sans-serif';
+            wrapTextPng(cx, slide.body, tx, y, slide.image ? (W - 220 - 620) : (W - 220), 50, 9);
+          }
+          if (slide.image && img) {
+            var iw = 560, ih = 330;
+            var ix = rtl ? 110 : W - 110 - iw, iy = H - 110 - ih;
+            cx.drawImage(img, ix, iy, iw, ih);
+            cx.strokeStyle = 'rgba(250,204,21,.85)'; cx.lineWidth = 4; cx.strokeRect(ix, iy, iw, ih);
+          }
+          cx.fillStyle = 'rgba(226,232,240,.85)'; cx.font = '700 26px Cairo, sans-serif';
+          cx.textAlign = rtl ? 'left' : 'right';
+          cx.fillText((idx + 1) + ' / ' + total, rtl ? 110 : W - 110, H - 58);
+          if (cv.toBlob) {
+            cv.toBlob(function (b) { if (b) download(base + '-' + (idx + 1) + '.png', b); resolve(); }, 'image/png');
+          } else resolve();
+        } catch (e) { resolve(); }
+      }
+      if (slide.image) {
+        var im = new Image();
+        im.onload = function () { draw(im); };
+        im.onerror = function () { draw(null); };
+        im.src = slide.image;
+      } else draw(null);
+    });
+  }
+  function exportDeckPng(deck) {
+    if (!deck || !deck.slides.length) {
+      toast(tr('لا شرائح للتصدير', 'Aucune diapo à exporter', 'No slides to export'), 'err');
+      return;
+    }
+    var base = (deck.name || 'slide').replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'slide';
+    toast(tr('جارٍ تصدير صور الشرائح…', 'Export des images…', 'Exporting slide images…'), 'ok');
+    var chain = Promise.resolve();
+    deck.slides.forEach(function (s, i) {
+      chain = chain.then(function () { return renderSlidePng(s, i, deck.slides.length, base); });
+    });
+    chain.then(function () {
+      toast(tr('تم تصدير صور الشرائح ✓', 'Images exportées ✓', 'Slide images exported ✓'), 'ok');
+    });
+  }
+
   /* ── Flagship CP4: sidebar, command palette, drag-drop, mobile APIs ────── */
   function buzz() { try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
 
@@ -3132,7 +3479,7 @@
     if (!d) return;
     if (v) {
       var t = $('#dropText');
-      if (t) t.textContent = tr('أفلت هنا — ملف JSON لاستعادة النسخة الاحتياطية، أو ملف TXT/MD لإنشاء عرض من النص', 'Dépose ici — JSON pour restaurer la sauvegarde, ou TXT/MD pour créer une présentation', 'Drop here — JSON to restore a backup, or TXT/MD to create a deck from text');
+      if (t) t.textContent = tr('أفلت هنا — JSON للاستعادة، TXT/MD لعرض، أو صورة (شريحة/محاضرة/سبورة)', 'Dépose ici — JSON (restauration), TXT/MD (présentation) ou image (diapo/cours/tableau)', 'Drop here — JSON to restore, TXT/MD for a deck, or an image (slide/lecture/whiteboard)');
     }
     d.hidden = !v;
   }
@@ -3174,7 +3521,28 @@
       r.readAsText(file);
       return;
     }
-    toast(tr('نوع ملف غير مدعوم — استخدم JSON أو TXT أو MD', 'Type non pris en charge — JSON, TXT ou MD', 'Unsupported type — use JSON, TXT or MD'), 'err');
+    if (/^image\//.test(file.type || '')) {
+      var routeNow = currentRoute();
+      if (routeNow === 'presenter') { attachSlideImage(file); return; }
+      if (routeNow === 'academia' || routeNow === 'inventor') {
+        toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
+        photoTextFromFile(file).then(function (txt) {
+          if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
+          if (routeNow === 'academia') {
+            var ta2 = $('#acLecture');
+            if (ta2) { ta2.value = (ta2.value ? ta2.value.replace(/\s+$/, '') + '\n' : '') + txt; ta2.dispatchEvent(new Event('input', { bubbles: true })); }
+          } else {
+            var tgt2 = document.querySelector('#tool-studio [data-k="problem"]') || document.querySelector('#inventorRoot [data-k="problem"]');
+            if (tgt2) tgt2.value = txt;
+          }
+          toast(tr('تمت إضافة النص المستخرج ✓', 'Texte extrait ajouté ✓', 'Extracted text added ✓'), 'ok');
+        }).catch(function () {
+          toast(tr('تعذّرت قراءة الصورة (OCR/AI) — حاول مجدداً', 'Échec OCR/IA — réessaie', 'Could not read image (OCR/AI) — try again'), 'err');
+        });
+        return;
+      }
+    }
+    toast(tr('نوع ملف غير مدعوم — استخدم JSON أو TXT أو MD أو صورة', 'Type non pris en charge — JSON, TXT, MD ou image', 'Unsupported type — use JSON, TXT, MD or an image'), 'err');
   }
 
   /* swipe navigation between branches (RTL-aware, form fields excluded) */

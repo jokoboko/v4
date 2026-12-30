@@ -3,7 +3,7 @@
    AI calls are POSTs to /api/chat (or provider APIs) and are never cached. */
 'use strict';
 
-var CACHE = 'rafiq-web-v2';
+var CACHE = 'rafiq-v6';
 var ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== CACHE && k !== 'rafiq-cdn-v1') return caches.delete(k);
+        if (k !== CACHE && k !== 'rafiq-cdn-v2') return caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -38,10 +38,11 @@ self.addEventListener('fetch', function (event) {
 
   var url = new URL(req.url);
 
-  // PptxGenJS from CDN: runtime-cache it so PowerPoint export works offline after the first load.
-  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.indexOf('pptxgen') >= 0) {
+  // CDN libraries (PptxGenJS, Tesseract.js + worker/core): runtime-cache so
+  // PowerPoint export and photo OCR keep working offline after the first load.
+  if (url.hostname === 'cdn.jsdelivr.net') {
     event.respondWith(
-      caches.open('rafiq-cdn-v1').then(function (cache) {
+      caches.open('rafiq-cdn-v2').then(function (cache) {
         return cache.match(req).then(function (hit) {
           if (hit) return hit;
           return fetch(req).then(function (res) {
