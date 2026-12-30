@@ -349,6 +349,75 @@
     return { ok: true, provider: provider, reply: (reply || '').trim() };
   }
 
+  /* ── Vision (photo → text): Gemini inlineData / OpenAI-compatible image_url ── */
+  var VISION_PROVIDERS = { GEMINI: 1, OPENROUTER: 1, GITHUB: 1, NVIDIA: 1, GROQ: 1 };
+  function parseImageDataUri(dataUri) {
+    var m = /^data:([^;,]+);base64,(.*)$/.exec(String(dataUri || ''));
+    return m ? { mime: m[1], data: m[2] } : null;
+  }
+  function visionSupported() {
+    var st = getSettings();
+    if (!sanitizeKey(st.apiKey)) return false;
+    var prov = resolveProvider(st.apiKey, st.provider);
+    return !!(prov && VISION_PROVIDERS[prov.id]);
+  }
+  async function geminiVision(provider, cleanKey, prompt, img, maxTokens) {
+    var models = [provider.primaryModel, provider.fallbackModel];
+    var lastErr = null;
+    for (var i = 0; i < models.length; i++) {
+      var body = {
+        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: img.mime, data: img.data } }] }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 2048 },
+      };
+      var r = await transport(provider, geminiUrlForModel(models[i]), cleanKey, 'POST', body, null);
+      if (r.status >= 200 && r.status < 300) {
+        var j = parseJson(r.text);
+        var parts = j && j.candidates && j.candidates[0] && j.candidates[0].content
+          ? j.candidates[0].content.parts : null;
+        if (parts && parts.length) return parts.map(function (pp) { return pp.text || ''; }).join('');
+        throw new Error('Empty Gemini vision response: ' + (r.text || '').slice(0, 200));
+      }
+      lastErr = httpError(r.status, r.text);
+      if (r.status !== 503 && r.status !== 429) throw lastErr;
+    }
+    throw lastErr || new Error('Gemini vision failed.');
+  }
+  async function openAIVision(provider, cleanKey, prompt, dataUri, maxTokens) {
+    var models = [provider.primaryModel, provider.fallbackModel];
+    var lastErr = null;
+    for (var i = 0; i < models.length; i++) {
+      var body = {
+        model: models[i],
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUri } }] }],
+        temperature: 0.4,
+        max_tokens: maxTokens || 2048,
+      };
+      var r = await transport(provider, provider.endpoint, cleanKey, 'POST', body, null);
+      if (r.status >= 200 && r.status < 300) {
+        var j = parseJson(r.text);
+        var content = j && j.choices && j.choices[0] && j.choices[0].message
+          ? j.choices[0].message.content : null;
+        if (typeof content === 'string' && content) return content;
+        if (Array.isArray(content)) return content.map(function (c) { return c.text || ''; }).join('');
+        throw new Error('Empty response from ' + provider.shortName + ': ' + (r.text || '').slice(0, 200));
+      }
+      lastErr = httpError(r.status, r.text);
+      if (r.status !== 503 && r.status !== 429) throw lastErr;
+    }
+    throw lastErr || new Error('Vision request failed.');
+  }
+  async function chatVision(prompt, dataUri, maxTokens) {
+    var st = getSettings();
+    var cleanKey = sanitizeKey(st.apiKey);
+    if (!cleanKey) throw new Error('NO_KEY');
+    var provider = resolveProvider(st.apiKey, st.provider);
+    if (!VISION_PROVIDERS[provider.id]) throw new Error('VISION_UNSUPPORTED');
+    var img = parseImageDataUri(dataUri);
+    if (!img) throw new Error('INVALID_IMAGE');
+    if (provider.id === 'GEMINI') return geminiVision(provider, cleanKey, prompt, img, maxTokens);
+    return openAIVision(provider, cleanKey, prompt, dataUri, maxTokens);
+  }
+
   window.RafiqAI = {
     PROVIDERS: PROVIDERS,
     sanitizeKey: sanitizeKey,
@@ -358,6 +427,8 @@
     getSettings: getSettings,
     setSettings: setSettings,
     chat: chat,
+    chatVision: chatVision,
+    visionSupported: visionSupported,
     testKey: testKey,
     hasKey: function () { return !!sanitizeKey(getSettings().apiKey); },
     isOnlineReady: function () { return !!sanitizeKey(getSettings().apiKey); },
