@@ -42,6 +42,9 @@
       </div>
     </div>
     <div class="top-actions">
+      <button id="btnPalette" class="icon-btn" type="button" aria-label="Command palette (Ctrl/⌘ K)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
       <button id="btnApiSettings" class="icon-btn" type="button" aria-label="Paramètres du mode et de la clé">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
         <span id="apiDot" class="status-dot"></span>
@@ -107,6 +110,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
       <span data-i18n="navLogistics">اللوجستية</span>
     </button>
+    <button type="button" class="dock-btn sb-toggle" id="sbToggle" aria-label="Sidebar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+      <span id="sbToggleLbl">طيّ القائمة</span>
+    </button>
   </nav>
 
   <!-- ── first-visit mode gate ───────────────────────────────────────────── -->
@@ -136,16 +143,16 @@
       <p class="dim small" data-i18n="apiHint">مفتاح واحد لثمانية خوادم مجانية: يُكتشف الخادم تلقائياً من بادئة المفتاح، أو اختره يدوياً أدناه.</p>
       <div id="providerChips" class="chip-grid"></div>
       <label class="field-label" for="apiKeyInput" data-i18n="apiKeyLabel">مفتاح API الشخصي</label>
-      <input id="apiKeyInput" class="glass-input" type="password" autocomplete="off" spellcheck="false"
+      <input id="apiKeyInput" class="glass-input ltr-field" type="password" dir="ltr" autocomplete="off" spellcheck="false"
              placeholder="AIza… / csk-… / gsk_… / nvapi-… / ghp_… / sk-or-…">
       <div class="endpoint-badge"><span class="dim" data-i18n="apiEndpoint">الخادم النشط:</span>
-        <strong id="endpointBadge" dir="ltr">—</strong></div>
+        <strong id="endpointBadge" class="ltr-field" dir="ltr">—</strong></div>
       <div class="row gap">
         <a id="getKeyLink" class="btn btn-glass" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" data-i18n="apiGetKey">احصل على مفتاح مجاني</a>
         <button id="btnTestKey" class="btn btn-primary" type="button" data-i18n="apiTest">اختبار المفتاح</button>
         <button id="btnClearKey" class="btn btn-ghost" type="button" data-i18n="apiClear">مسح المفتاح</button>
       </div>
-      <div id="apiTestStatus" class="test-status" role="status"></div>
+      <div id="apiTestStatus" class="test-status ltr-field" dir="ltr" role="status"></div>
       <p class="dim small" data-i18n="apiPrivacy">المفتاح يُحفظ على جهازك فقط ولا يظهر في ملفات JSON الاحتياطية.</p>
     </div>
   </div>
@@ -211,6 +218,28 @@
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script src="./ai-client.js"></script>
+  <!-- ── command palette (Ctrl/⌘+K) ─────────────────────────────────────── -->
+  <div class="overlay" id="paletteOverlay" hidden>
+    <div class="modal palette glass" role="dialog" aria-modal="true" aria-label="Command palette">
+      <input id="palInput" class="glass-input" type="text" autocomplete="off" spellcheck="false">
+      <div id="palList" class="pal-list"></div>
+      <div class="pal-hint dim small">↑ ↓ ↵ Esc · Ctrl/⌘+K</div>
+    </div>
+  </div>
+
+  <!-- ── drag & drop import overlay ─────────────────────────────────────── -->
+  <div id="dropOverlay" hidden><div class="drop-box" id="dropText"></div></div>
+
+  <!-- ── install banner (beforeinstallprompt / iOS guide) ───────────────── -->
+  <div id="installBanner" class="install-banner glass" hidden>
+    <span id="ibText"></span>
+    <span class="ib-actions">
+      <button id="ibInstall" class="btn btn-primary" type="button" hidden></button>
+      <button id="ibDismiss" class="btn btn-glass" type="button" aria-label="Dismiss">✕</button>
+    </span>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.9.0/dist/pptxgen.bundle.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

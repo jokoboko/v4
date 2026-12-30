@@ -136,6 +136,7 @@
       checklist1275: {},
       roadmap: {},
       cert: null,
+      wallet: 0, earnings: 0, platformRevenue: 0, purchased: [], userMarket: [], microGigs: [], escrowOrders: [],
     };
   }
   var state = defaultState();
@@ -193,6 +194,8 @@
   }
   function route() {
     var r = currentRoute();
+    buzz();
+    if (r !== 'presenter' && r !== 'academia') { wakeOn = false; releaseWake(); }
     $$('.page').forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-route') === r); });
     $$('.dock-btn').forEach(function (b) {
       var on = b.getAttribute('data-route') === r;
@@ -240,16 +243,23 @@
     return { avg: fin, normal: base, resitUsed: !isNaN(resit) && resit > base };
   }
   function semesterStats(list) {
-    var sumCW = 0, sumC = 0, creditsGot = 0, creditsAll = 0, debts = [];
+    var sumCW = 0, sumC = 0, direct = 0, creditsAll = 0, directDebts = [];
     list.forEach(function (m) {
       var c = moduleCalc(m);
       if (!c) return;
       var coeff = num(m.coeff, 1); if (!(coeff > 0)) coeff = 1;
       var cr = num(m.credits, 0); if (!(cr > 0)) cr = 0;
       sumCW += c.avg * coeff; sumC += coeff; creditsAll += cr;
-      if (c.avg >= 10) creditsGot += cr; else debts.push(m.name || '—');
+      if (c.avg >= 10) direct += cr; else directDebts.push(m.name || '—');
     });
-    return { avg: sumC > 0 ? sumCW / sumC : null, creditsGot: creditsGot, creditsAll: creditsAll, debts: debts, has: sumC > 0 };
+    var avg = sumC > 0 ? sumCW / sumC : null;
+    var validated = avg !== null && avg >= 10;
+    return {
+      avg: avg, has: sumC > 0, validated: validated,
+      compensated: validated && direct < creditsAll,
+      creditsGot: validated ? creditsAll : direct, direct: direct, creditsAll: creditsAll,
+      debts: validated ? [] : directDebts,
+    };
   }
 
   function renderHome() {
@@ -260,7 +270,7 @@
       : '';
     var quick = [
       ['home', tr('حاسبة المعدل', 'Moyenne LMD', 'LMD GPA calculator'), tr('معدلك السنوي سداسياً بسداسي مع الديون والاستدراك', 'Moyenne annuelle S1+S2, dettes et rattrapage', 'Semester + annual average with debts & resits')],
-      ['inventor', tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'), tr('أفكار، جدوى، براءة INAPI، MVP وTRL', 'Idées, faisabilité, brevet INAPI, MVP, TRL', 'Ideas, feasibility, INAPI patent, MVP & TRL')],
+      ['inventor', tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'), tr('صائد مشكلات، TRIZ، ماذا لو، نمذجة، فريق، محاكاة وINAPI', 'Chasseur de problèmes, TRIZ, Et si, prototypage, équipe, simulation et INAPI', 'Problem Hunter, TRIZ, What-If, prototyping, agents, simulation & INAPI')],
       ['academia', tr('الأكاديميا', 'Université', 'Academia'), tr('تلخيص، بطاقات، MCQ وخطة مراجعة', 'Résumé, flashcards, QCM, plan de révision', 'Summary, flashcards, MCQ & revision plan')],
       ['internships', tr('التربصات والكفاءة', 'Stages & compétences', 'Internships & skills'), tr('اختبار كفاءة مخصص ورسائل رسمية', 'Test personnalisé et lettres officielles', 'Custom competence test & official letters')],
       ['thesis', tr('مذكرة التخرج 1275', 'Mémoire 1275', 'Thesis 1275'), tr('نموذج BMC ولجنة مناقشة افتراضية', 'Canvas BMC et jury simulé', 'BMC canvas & mock defense jury')],
@@ -320,9 +330,11 @@
       '<div class="kicker">' + esc(tr('القسم الأول — الرئيسية', 'Branche 1 — Accueil', 'Branch 1 — Home')) + '</div>' +
       '<h3 style="margin-top:2px">' + esc(tr('حاسبة المعدل LMD — السداسي الأول والثاني', 'Calculateur de moyenne LMD — S1 & S2', 'LMD GPA calculator — Semester 1 & 2')) + '</h3>' +
       '<p class="dim small">' + esc(tr('معدل الوحدة = الامتحان×الوزن + TD/TP×(1−الوزن). الاستدراك يرفع المعدل إلى max(العادي، الاستدراك). تُحسب الديون والأرصدة المكتسبة تلقائياً.', 'Moyenne module = Examen×poids + TD/TP×(1−poids). Le rattrapage donne max(normal, rattrapage). Dettes et crédits calculés automatiquement.', 'Module avg = Exam×weight + TD/TP×(1−weight). Resit raises it to max(normal, resit). Debts & earned credits computed automatically.')) + '</p>' +
+      '<div class="split-studio split-eq"><div class="pane">' +
       gpaTableHtml('s1', tr('السداسي الأول (S1)', 'Semestre 1 (S1)', 'Semester 1 (S1)')) +
-      '<hr style="border:0;border-top:1px dashed var(--glass-edge);margin:18px 0">' +
+      '</div><div class="pane">' +
       gpaTableHtml('s2', tr('السداسي الثاني (S2)', 'Semestre 2 (S2)', 'Semester 2 (S2)')) +
+      '</div></div>' +
       '<div id="annualBox" class="mt"></div>';
 
     $$('#gpaCard [data-mod]').forEach(function (inp) {
@@ -359,6 +371,7 @@
       var st = semesterStats(state.modules[sem]);
       if (!st.has) { el.textContent = tr('أدخل نقاط وحدة واحدة على الأقل', 'Saisis au moins une note', 'Enter at least one grade'); return; }
       var debtsTxt = st.debts.length ? ' • ' + tr('ديون:', 'Dettes :', 'Debts:') + ' ' + st.debts.join('، ') : '';
+      if (st.compensated) debtsTxt += ' • ✅ ' + tr('تعويض — السداسي مُقتنى رغم وحدات دون 10', 'Compensation — semestre validé malgré des modules < 10', 'Compensation — semester validated despite modules < 10');
       el.innerHTML = '<strong>' + esc(tr('معدل السداسي:', 'Moy. semestre :', 'Semester avg:')) + ' ' + fmt2(st.avg) + '/20</strong> • ' +
         esc(tr('الأرصدة:', 'Crédits :', 'Credits:')) + ' ' + st.creditsGot + '/' + st.creditsAll + debtsTxt;
     });
@@ -387,210 +400,328 @@
 
   /* ─────────────────── Branch 2: Inventor Lab (7 tools) ──────────────── */
   var inventorOutputs = {};
+  /* ── Android InventorEngine port (verbatim templates, BOM, code) ─────── */
+  var INV_DOMAINS = {
+    energy: { long: 'الطاقة والتجديد', short: 'الطاقة' },
+    agri: { long: 'الفلاحة والزراعة', short: 'الفلاحة' },
+    health: { long: 'الصحة والطب', short: 'الصحة' },
+    service: { long: 'الخدمات الجامعية', short: 'الخدمات' },
+  };
+  var INV_PROBLEMS = [
+    { domain: 'energy', title: 'تدفّق حراري غير مضبوط في أجهزة ريّ الأشجار الصيفية', causes: ['هل يمكن قياس التبّخر الفعلي بدل التخمين؟', 'هل يمكن توجيه الماء نحو الجزء الجاف فقط؟', 'هل يستطيع المستخدم البت في القرار نهائياً؟'] },
+    { domain: 'energy', title: 'إسراف الطاقة في إضاءة ساحات الجامعة', causes: ['هل يمكن قياس الإضاءة الطبيعية بدقة؟', 'هل يمكن تعديل الاستهلاك حسب الزحام؟', 'هل يمكن إيقاف الإضاءة عند الحاجة؟'] },
+    { domain: 'agri', title: 'نقص المياه في زراعة الزيتون', causes: ['هل يمكن معرفة محتوى الرطوبة الفعلي للتربة؟', 'هل يجب ريّ كل جذع أم فقط الجاف؟', 'هل يمكن قياس صحة الأشجار آلياً؟'] },
+    { domain: 'agri', title: 'تلف المحاصيل بسبب حشرات ليلية', causes: ['هل يمكن رصْد الحركة الليلية تلقائياً؟', 'هل يمكن الإنذار قبل التلف؟', 'هل يمكن توصيل الحلّ لأداة صوتية/بصرية؟'] },
+    { domain: 'health', title: 'تأخّر نقل البيانات الطبية بين المراكز', causes: ['هل يمكن حفظ البيانات محلياً؟', 'هل يمكن مشاركتها بأمان؟', 'هل يمكن التعرّف على نمط الطوارئ دون إنترنت؟'] },
+    { domain: 'service', title: 'سوء إدارة جداول الحصص الجامعية', causes: ['هل يمكن التقاط التعارض تلقائياً؟', 'هل يمكن رصْد التحميل لكل قاعة؟', 'هل يمكن إدارة المكتبة والقاعات بآلية واحدة؟'] },
+    { domain: 'service', title: 'تأخّر كشف الإيواء وإجراءات الحجز للطلبة الجدد', causes: ['هل يمكن ترتيب الملفات قبل الطلب؟', 'هل يمكن تقديم تقرير للطلبة فوراً؟', 'هل يمكن الاتصال بالإدارات تلقائياً؟'] },
+  ];
+  function invDomainKey(txt) {
+    var t = String(txt || '').trim().toLowerCase();
+    if (!t) return '';
+    if (t === 'energy' || t.indexOf('طاقة') >= 0 || t.indexOf('energy') >= 0) return 'energy';
+    if (t === 'agri' || t.indexOf('فلاح') >= 0 || t.indexOf('زراع') >= 0 || t.indexOf('agri') >= 0) return 'agri';
+    if (t === 'health' || t.indexOf('صحة') >= 0 || t.indexOf('طب') >= 0 || t.indexOf('health') >= 0) return 'health';
+    if (t === 'service' || t.indexOf('خدمات') >= 0 || t.indexOf('جامع') >= 0 || t.indexOf('service') >= 0) return 'service';
+    return '';
+  }
+  function invProblemsFor(txt) {
+    var k = invDomainKey(txt);
+    return k ? INV_PROBLEMS.filter(function (pr) { return pr.domain === k; }) : INV_PROBLEMS.slice();
+  }
+  function invTriz(a, b) {
+    a = String(a || '').trim(); b = String(b || '').trim();
+    if (!a || !b) return [];
+    return [
+      'الدمج العكسي (TRIZ 40): استبدال البطارية الكيميائية في «' + a + '» بأداة «' + b + '» المبنية على القياس الحراري/الضوئي بدل التخزين الثقيل.',
+      'التقليل الميكانيكي (SCAMPER — Shrink): تقليل وزن «' + a + '» بنسبة 40٪ باعتماد مبادئ «' + b + '» (صغر حجم + متانة + قرب المستخدم).',
+      'التحويل التدفقي (SCAMPER — Transform): تحويل «' + a + '» إلى حلقة محلية «' + b + '» تعمل دون إنترنت طالما لازم؛ تشغيل المشكلة في «' + a + '» بدون شبكة.',
+    ];
+  }
+  function invWhatIf(concept) {
+    var c = String(concept || '').trim();
+    if (!c) return '';
+    return 'ماذا لو كان مبدأ «' + c + '» قابلاً للعكس؟ اطرح مثالاً: «ماذا لو كانت البطارية الكيميائية تعمل على سعة مكثةفات فائقة بذات السعة؟» أو «ماذا لو كان المقياس الحراري يستخدم الصوت بدل الضوء؟» — اكتب ثلاث فرضيات قصيرة تُكسر قانون المبدأ في الوضع الدراسي ثم اذكر كيف ستُختبر عملياً.';
+  }
+  function invArchitecture(problem, domainTxt) {
+    var p = String(problem || '').trim() || 'المشكلة المختارة';
+    var k = invDomainKey(domainTxt);
+    var d = (k && INV_DOMAINS[k]) ? INV_DOMAINS[k].long : 'المجال';
+    return [
+      ['Sensors', 'مداخل حسّاسة', 'حساسات ' + d + ' (حرارة/رطوبة/ضوء/حركة) — المدخلات الرئيسية ل «' + p + '»'],
+      ['Controller', 'وحدة تحكم', 'لوحة ذكية (ESP32/Arduino) — معالجة التدفق والمقارنة بحوافّ «' + d + '»'],
+      ['Actuators', 'مخرجات فعلية', 'المخرجات النهائية (مرشات/أضواء/مغيرات/تنبيهات صوتية) ل «' + p + '»'],
+    ];
+  }
+  function invBom(domainTxt) {
+    var k = invDomainKey(domainTxt);
+    var sensorNote = k === 'agri' ? 'حساس هبوط/رطوبة + حرارة'
+      : k === 'health' ? 'حساس حرارة/ضغط + صورة ظلية'
+      : k === 'energy' ? 'حساس شدة نور + حرارة' : 'حساسات بيئية عامة';
+    return [
+      ['ESP32 / Arduino Nano', 'وحدة التحكم الرئيسية', 900],
+      [sensorNote, 'حسّاسات الدخل', 350],
+      ['لوحة توصيل + شريحة', 'اتصال (WiFi/Bluetooth)', 600],
+      ['وصلات وكابلات', 'توصيل + تغذية', 200],
+      ['حزمة تغذية', 'باور 3.3V/5V', 250],
+    ];
+  }
+  function invStarterCode(language, problem) {
+    var p = String(problem || '').trim() || 'المشكلة المختارة';
+    var lang = String(language || '');
+    if (/python/i.test(lang)) {
+      return [
+        '# ' + p,
+        '# Rapid prototype - Python firmware (ESP32 via MicroPython)',
+        'from machine import Pin, ADC',
+        'import time',
+        '',
+        'SENSOR = ADC(Pin(0))',
+        '',
+        'def read_sensors():',
+        '    return {"humidity": SENSOR.read_u16() / 65535.0, "temp": 0, "light": 0}',
+        '',
+        'def decide(sensors):',
+        '    if sensors["humidity"] < 0.3:',
+        '        return "trigger"   # dry -> activate irrigation / alert',
+        '    return "standby"',
+        '',
+        'while True:',
+        '    print(decide(read_sensors()))',
+        '    time.sleep(1)',
+      ].join('\n');
+    }
+    if (/scad/i.test(lang)) {
+      return [
+        '// ' + p,
+        '// Rapid prototype - OpenSCAD 3D parametric code (case / housing)',
+        '$fn = 60;',
+        'color("#1a2030")',
+        'difference() {',
+        '  hull() { cylinder(h = 20, r = 18); cylinder(h = 20, r = 6, center = true) }',
+        '}',
+        'translate([0, 0, 20]) cube([36, 36, 4], center = true);',
+        '// Enter your measurements:',
+        '//  box_w = 10; box_h = 5; box_d = 20; body_len = 24;',
+        '//  esp32_holder_w = 18; esp32_holder_h = 23;',
+      ].join('\n');
+    }
+    return [
+      '// ' + p,
+      '// Rapid prototype - Arduino / ESP32 C++',
+      '#include <Arduino.h>',
+      '',
+      '#define SENSOR 0',
+      '',
+      'void setup() {',
+      '  Serial.begin(115200);',
+      '  pinMode(SENSOR, INPUT);',
+      '}',
+      '',
+      'void loop() {',
+      '  int humidity = analogRead(SENSOR);      // 0..4095 (ESP32)',
+      '  float h = humidity / 4095.0;           // normalize 0..1',
+      '  // decide + act (trigger pump / buzzer when dry)',
+      '  if (h < 0.35) {',
+      '    digitalWrite(LED_BUILTIN, HIGH);',
+      '  } else {',
+      '    digitalWrite(LED_BUILTIN, LOW);',
+      '  }',
+      '  delay(1000);',
+      '}',
+    ].join('\n');
+  }
+  function invAgentRoom(problem, innovation) {
+    var p = String(problem || '').trim() || 'المشكلة المختارة';
+    var b = String(innovation || '').trim() || 'الفكرة غير محددة';
+    return [
+      ['المُبتكِر الحالم', '✦', 'لنصنع «' + b + '» تجربة ثلاث مرات سريعة: نسخة من المشهد حول النقطة الفعلية للمشكلة، ونسخة مُبرَّدة عن التكلفة، ونسخة تمتلك عنصر «لا شبكة». نحن نرسم سيناريو حيث لا يصل مستخدم واحد وراء أي اتصال فعلي.'],
+      ['المهندس الواقعي', '⚙', 'الفكرة ممكنة بنسبة 60٪: التكلفة تحتاج تخفيض 20٪ من الحساسات، والطاقة تحتاج مراقبة قبل أن تصل إلى حدود 5V. أضف جهاز قياس استهلاك الطاقة قبل الواجهة النهائية وتحقّق مما يحدث عند إحدى الحواف (الدفء/الرطوبة القصوى).'],
+      ['المُنتقِد / محامي الشيطان', '⚠', 'لماذا يعتمد على شبكة خارجية؟ ماذا لو صار الاتصال معطلاً؟ اختبر نقطة تعقّبها: تغطية البيئة الصحراوية، درجة الحرارة الفعلية، عمر البطارية، وشاشة العرض. اقترح ادخال «offline-first» تأسيسياً.'],
+    ];
+  }
+  function invStressScore(cost, power, size) {
+    function clamp01(x) { return x > 1 ? 1 : x; }
+    var c = clamp01((num(cost, 0) || 0) / 5000.0);
+    var pp = clamp01((num(power, 0) || 0) / 50.0);
+    var s = clamp01((num(size, 0) || 0) / 20.0);
+    var v = 100.0 - 30.0 * c - 25.0 * pp - 20.0 * s;
+    return v < 0 ? 0 : (v > 100 ? 100 : v);
+  }
+  function invPriorArt(innovation, domain) {
+    var i = String(innovation || '').trim();
+    if (!i) return ['حدد فكرة الابتكار أولاً لتحليل الجِدّة.'];
+    return [
+      'ميزة التقنية: دمج «' + i + '» مع نقطة محلية غير مرتبطة بالإنترنت («off-first») لتسريع الاستخدام بين الطلبة.',
+      'ميزة الأداء: تقليل استهلاك الطاقة بنسبة 40–50٪ مقارنة بالحلول التقليدية في المجال «' + String(domain || '').trim() + '».',
+      'ميزة التكلفة: اعتماد مكوّنات مستهلكة رخيصة (ESP32/حساسات) بدل الشرائح الباهظة.',
+    ];
+  }
+  function invClaims(title, field, problem, innovation) {
+    var t = String(title || '').trim() || ('جهاز ابتكار لمواجهة «' + (String(problem || '').trim() || 'المشكلة') + '»');
+    var f = String(field || '').trim() || 'التقنية الابتكارية';
+    var p = String(problem || '').trim() || 'المشكلة الواقعية';
+    var i = String(innovation || '').trim() || 'تطبيقات قابلة للنقل دون إنترنت';
+    return [
+      'جهاز ابتكار «' + t + '» يعتمد على المجال «' + f + '» لحل مشكلة «' + p + '»',
+      'الميزة التقنية: دمج حسّاسات بيئية مع وحدة تحكم ذكية تعمل دون شبكة (off-first)',
+      'الابتكار المقدَّم: «' + i + '»',
+      'تطبيق عملي: أحياء جامعة جيلالي ليابس والبلديات المجاورة',
+    ];
+  }
+  function invLegalFields(title, field, problem, innovation, description) {
+    var t = String(title || '').trim() || ('جهاز ابتكار لمواجهة «' + (String(problem || '').trim() || 'المشكلة') + '»');
+    var p = String(problem || '').trim() || 'المشكلة الواقعية';
+    var i = String(innovation || '').trim() || 'تطبيقات قابلة للنقل دون إنترنت';
+    var fTxt = String(field || '').trim();
+    var dTxt = String(description || '').trim();
+    return [
+      ['عنوان الاختراع', t],
+      ['المجال التقني', fTxt || ('التقنية الابتكارية — ' + p)],
+      ['المشكلة التقنية', p],
+      ['الوصف التقني', dTxt || ('«' + i + '»: جهاز إلكتروني هجين يعتمد على حساسات بيئية ووحدة تحكم ذكية (off-first) لمعالجة المشكلة في الظرف الفعلي دون شبكة.')],
+      ['الابتكار', i],
+    ];
+  }
+
   var TOOLS = [
     {
-      id: 'ideas', ar: 'توليد الأفكار الابتكارية', fr: 'Génération d’idées innovantes', en: 'Innovative idea generation',
+      id: 'problems', ar: 'صائد المشكلات', fr: 'Chasseur de problèmes', en: 'Problem Hunter',
       fields: [
-        ['domain', tr('المجال', 'Domaine', 'Field'), tr('مثال: الصحة المدرسية', 'Ex. santé scolaire', 'E.g. school health')],
-        ['problem', tr('المشكلة', 'Problème', 'Problem'), tr('ما المشكلة التي تريد حلها؟', 'Quel problème veux-tu résoudre ?', 'What problem do you want to solve?')],
-        ['audience', tr('الجمهور المستهدف', 'Public cible', 'Target audience'), tr('من سيستفيد؟', 'Qui en bénéficiera ?', 'Who benefits?')],
+        ['domain', tr('المجال (طاقة/فلاحة/صحة/خدمات — فارغ = الكل)', 'Domaine (énergie/agriculture/santé/services — vide = tous)', 'Field (energy/agriculture/health/services — blank = all)'), tr('مثال: الفلاحة', 'Ex. agriculture', 'E.g. agriculture')],
       ],
       buildPrompt: function (v) {
-        return 'أنت مستشار ابتكار جامعي. اقترح 5 أفكار مبتكرة عملية في المجال: ' + v.domain + ' تعالج المشكلة: ' + v.problem + ' لفائدة: ' + v.audience + '. لكل فكرة: عنوان جذاب، شرح في سطرين، ولماذا تنجح. اكتب بـ' + langName() + ' مع عناوين واضحة.';
+        return 'أنت صائد مشكلات ابتكار جامعي (أوفلاين أولاً). اعرض مشكلات حقيقية موثقة في المجال: ' + (v.domain || 'كل المجالات') + ' — لكل مشكلة: عنوان واضح + 3 أسئلة أسباب جذرية قابلة للقياس. اكتب بـ' + langName() + ' مع عناوين واضحة.';
       },
       offline: function (v) {
-        var D = v.domain || tr('المجال المستهدف', 'le domaine visé', 'the target field');
-        var P = v.problem || tr('المشكلة المطروحة', 'le problème posé', 'the stated problem');
-        var A = v.audience || tr('المستفيدين', 'les bénéficiaires', 'the beneficiaries');
-        var frames = [
-          tr('منصة رقمية بسيطة تجمع كل احتياجات', 'Plateforme simple regroupant tous les besoins de', 'A simple platform gathering all needs of') + ' ' + A + ' ' + tr('في مكان واحد وتختصر معالجة «', 'en un seul endroit et réduit le traitement de «', ' in one place and shortens handling of "') + P + '» ' + tr('من أيام إلى دقائق.', 'de jours à minutes.', 'from days to minutes.'),
-          tr('حل تقني منخفض التكلفة يعتمد على الهاتف المحمول لمتابعة «', 'Solution mobile à bas coût pour suivre «', 'A low-cost mobile solution to track "') + P + '» ' + tr('مع تنبيهات فورية ونظام تقارير واضح.', 'avec alertes instantanées et rapports clairs.', 'with instant alerts and clear reports.'),
-          tr('خدمة استشارية/مرافقة متخصصة في', 'Service d’accompagnement spécialisé en', 'A specialized support service in') + ' ' + D + ' ' + tr('تحول خبرة محلية إلى منتج قابل للتكرار والبيع.', 'transforme l’expertise locale en produit reproductible et vendable.', 'turns local expertise into a repeatable, sellable product.'),
-          tr('منتج ذكي مدمج (IoT) يراقب مؤشرات «', 'Produit connecté (IoT) surveillant «', 'A connected (IoT) product monitoring "') + P + '» ' + tr('وينبّه قبل وقوع المشكل لا بعدها.', 'et alertant avant le problème, pas après.', 'and alerting before the problem happens.'),
-          tr('نموذج اشتراك شهري منخفض السعر موجه لـ', 'Abonnement mensuel abordable pour', 'An affordable monthly subscription for') + ' ' + A + ' ' + tr('مع تجربة مجانية تُثبت القيمة بسرعة في', 'avec un essai gratuit prouvant vite la valeur en', 'with a free trial proving value fast in') + ' ' + D + '.',
-        ];
-        var out = tr('# أفكار ابتكارية — ', '# Idées innovantes — ', '# Innovative ideas — ') + D + '\n' +
-          tr('المشكلة: ', 'Problème : ', 'Problem: ') + P + '\n' + tr('الجمهور: ', 'Public : ', 'Audience: ') + A + '\n\n';
-        frames.forEach(function (f, i) {
-          out += (i + 1) + ') ' + f + '\n' + tr('   لماذا تنجح: لأنها تعالج ألماً حقيقياً بتكلفة منخفضة وقناة وصول واضحة.', '   Pourquoi ça marche : douleur réelle, coût faible, canal d’accès clair.', '   Why it works: real pain, low cost, clear go-to-market channel.') + '\n';
+        var list = invProblemsFor(v.domain);
+        var out = tr('# صائد المشكلات\n', '# Chasseur de problèmes\n', '# Problem Hunter\n');
+        list.forEach(function (pr, i) {
+          out += '\n' + (i + 1) + ') [' + INV_DOMAINS[pr.domain].short + '] ' + pr.title + '\n';
+          pr.causes.forEach(function (c) { out += '   - ' + c + '\n'; });
         });
         return out;
       },
     },
     {
-      id: 'feasibility', ar: 'دراسة الجدوى', fr: 'Étude de faisabilité', en: 'Feasibility study',
+      id: 'triz', ar: 'TRIZ / SCAMPER', fr: 'TRIZ / SCAMPER', en: 'TRIZ / SCAMPER',
       fields: [
-        ['project', tr('اسم المشروع', 'Nom du projet', 'Project name'), ''],
-        ['fixed', tr('التكاليف الثابتة الشهرية (دج)', 'Coûts fixes mensuels (DA)', 'Monthly fixed costs (DZD)'), '50000'],
-        ['varcost', tr('التكلفة المتغيرة للوحدة (دج)', 'Coût variable/unité (DA)', 'Variable cost per unit (DZD)'), '300'],
-        ['price', tr('سعر البيع (دج)', 'Prix de vente (DA)', 'Selling price (DZD)'), '800'],
-        ['sales', tr('المبيعات المتوقعة شهرياً', 'Ventes prévues/mois', 'Expected monthly sales'), '200'],
+        ['fieldA', tr('المجال/المنتج الأول', 'Premier domaine/produit', 'First field/product'), tr('مثال: أنظمة الري بالتنقيط', 'Ex. irrigation goutte-à-goutte', 'E.g. drip irrigation')],
+        ['fieldB', tr('المجال/المبدأ الثاني', 'Second domaine/principe', 'Second field/principle'), tr('مثال: الألواح الشمسية', 'Ex. panneaux solaires', 'E.g. solar panels')],
       ],
       buildPrompt: function (v) {
-        return 'أعد دراسة جدوى مختصرة لمشروع «' + v.project + '»: تكاليف ثابتة شهرية ' + v.fixed + ' دج، تكلفة متغيرة للوحدة ' + v.varcost + ' دج، سعر بيع ' + v.price + ' دج، مبيعات متوقعة ' + v.sales + '/شهر. احسب نقطة التعادل والربح الشهري المتوقع واسرد المخاطر وخطة تخفيفها. اكتب بـ' + langName() + ' مع عناوين.';
+        return 'طبّق منهجية TRIZ وSCAMPER لدمج مجالين: «' + v.fieldA + '» و«' + v.fieldB + '». اقترح 3 أفكار ابتكارية غير بديهية قابلة للبراءة (الدمج العكسي، التقليل، التحويل)، مع شرح كل فكرة في سطرين. اكتب بـ' + langName() + '.';
       },
       offline: function (v) {
-        var fixed = num(v.fixed), vc = num(v.varcost), price = num(v.price), sales = num(v.sales);
-        var margin = price - vc;
-        var be = margin > 0 ? Math.ceil(fixed / margin) : Infinity;
-        var profit = margin * sales - fixed;
-        var months = profit > 0 ? Math.ceil(fixed / profit) : Infinity;
-        var name = v.project || tr('المشروع', 'le projet', 'the project');
-        return tr('# دراسة جدوى — ', '# Étude de faisabilité — ', '# Feasibility study — ') + name + '\n\n' +
-          '• ' + tr('التكاليف الثابتة الشهرية:', 'Coûts fixes mensuels :', 'Monthly fixed costs:') + ' ' + fmt2(fixed) + ' ' + tr('دج', 'DA', 'DZD') + '\n' +
-          '• ' + tr('هامش المساهمة للوحدة:', 'Marge par unité :', 'Contribution margin/unit:') + ' ' + fmt2(margin) + ' ' + tr('دج', 'DA', 'DZD') + '\n' +
-          '• ' + tr('نقطة التعادل:', 'Seuil de rentabilité :', 'Break-even:') + ' ' + (isFinite(be) ? fmt2(be) + ' ' + tr('وحدة/شهر', 'unités/mois', 'units/month') : tr('غير قابلة للتحقق بالأسعار الحالية', 'inatteignable aux prix actuels', 'unreachable at current prices')) + '\n' +
-          '• ' + tr('الربح الشهري المتوقع:', 'Bénéfice mensuel estimé :', 'Estimated monthly profit:') + ' ' + fmt2(profit) + ' ' + tr('دج', 'DA', 'DZD') + '\n' +
-          '• ' + tr('فترة استرداد التكاليف الثابتة:', 'Délai de récupération :', 'Payback period:') + ' ' + (isFinite(months) ? months + ' ' + tr('أشهر تقريباً', 'mois env.', 'months approx.') : '—') + '\n\n' +
-          tr('## المخاطر والتخفيف', '## Risques et atténuation', '## Risks & mitigation') + '\n' +
-          '1) ' + tr('ضعف الطلب: ابدأ بـMVP واستطلع 30 زبوناً قبل الاستثمار الكبير.', 'Faible demande : commence par un MVP et 30 prospects avant gros investissement.', 'Weak demand: start with an MVP and 30 prospects before big investment.') + '\n' +
-          '2) ' + tr('ارتفاع التكلفة المتغيرة: راجع الموردين كل فصل وتفاوض على الكميات.', 'Coût variable élevé : renégocie les fournisseurs chaque trimestre.', 'Rising variable cost: renegotiate suppliers quarterly.') + '\n' +
-          '3) ' + tr('تأخر الدفع: اشترط دفعات مقدمة للطلبات الكبيرة.', 'Retards de paiement : exigez des acomptes pour les grosses commandes.', 'Late payments: require deposits on large orders.');
+        var ideas = invTriz(v.fieldA, v.fieldB);
+        if (!ideas.length) return tr('أدخل المجالين معاً لتوليد أفكار TRIZ/SCAMPER.', 'Renseigne les deux domaines pour générer les idées TRIZ/SCAMPER.', 'Enter both fields to generate TRIZ/SCAMPER ideas.');
+        return tr('# أفكار TRIZ / SCAMPER\n', '# Idées TRIZ / SCAMPER\n', '# TRIZ / SCAMPER ideas\n') + ideas.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n');
       },
     },
     {
-      id: 'patent', ar: 'صياغة براءة الاختراع INAPI', fr: 'Rédaction de brevet INAPI', en: 'INAPI patent drafting',
+      id: 'whatif', ar: 'ماذا لو؟', fr: 'Et si… ?', en: 'What-If',
       fields: [
-        ['title', tr('عنوان الاختراع', 'Titre de l’invention', 'Invention title'), ''],
-        ['field', tr('المجال التقني', 'Domaine technique', 'Technical field'), ''],
-        ['problem', tr('المشكلة التقنية المحلولة', 'Problème technique résolu', 'Technical problem solved'), ''],
-        ['novelty', tr('الجدة / الميزة', 'Nouveauté / avantage', 'Novelty / advantage'), ''],
+        ['concept', tr('الفكرة/المبدأ', 'Concept/principe', 'Concept/principle'), tr('مثال: مكثفات فائقة بدل البطارية', 'Ex. supercondensateurs au lieu de batterie', 'E.g. supercapacitors instead of batteries')],
       ],
       buildPrompt: function (v) {
-        return 'صغ مسودة براءة اختراع للمكتب الوطني الجزائري INAPI بعنوان «' + v.title + '» في المجال التقني: ' + v.field + '، تحل مشكلة: ' + v.problem + '، والجدة: ' + v.novelty + '. الهيكل: الملخص، الخلفية التقنية، الوصف المفصل، المطالب (مطالبة مستقلة واحدة)، الفائدة الصناعية. اكتب بـ' + langName() + '.';
+        return 'استخدم محرك ماذا لو لتفكيك مبدأ: «' + v.concept + '». اعكس المبدأ، اقترح مثالين عكسيين، ثم اكتب 3 فرضيات قصيرة تكسر قانون المبدأ في الوضع الدراسي مع كيفية اختبار كل فرضية عملياً. اكتب بـ' + langName() + '.';
       },
       offline: function (v) {
-        var T = v.title || tr('الاختراع', 'l’invention', 'the invention');
-        var F = v.field || tr('المجال التقني', 'le domaine technique', 'the technical field');
-        var P = v.problem || tr('المشكلة التقنية', 'le problème technique', 'the technical problem');
-        var N = v.novelty || tr('الجدة المقترحة', 'la nouveauté proposée', 'the proposed novelty');
-        return tr('# مسودة براءة اختراع (INAPI) — ', '# Projet de brevet (INAPI) — ', '# Patent draft (INAPI) — ') + T + '\n\n' +
-          '## ' + tr('الملخص', 'Résumé', 'Abstract') + '\n' + tr('يختص هذا الاختراع بـ', 'La présente invention concerne', 'This invention relates to') + ' ' + F + '، ' + tr('ويحل مشكلة', 'et résout le problème de', 'and solves the problem of') + ' «' + P + '» ' + tr('بفضل', 'grâce à') + ' ' + (lang() === 'en' ? N : N) + '.\n\n' +
-          '## ' + tr('الخلفية التقنية', 'État de la technique', 'Background') + '\n' + P + ' ' + tr('تسبب كلفة وزمناً إضافيين؛ الحلول المعروفة محدودة الفعالية.', 'entraîne des coûts et délais supplémentaires ; les solutions connues restent limitées.', 'causes extra cost and time; known solutions remain limited.') + '\n\n' +
-          '## ' + tr('الجدة', 'Nouveauté', 'Novelty') + '\n• ' + N + '\n• ' + tr('تكامل غير مسبوق بين المكوّنات يقلل التعقيد.', 'Intégration inédite réduisant la complexité.', 'Unprecedented integration reducing complexity.') + '\n\n' +
-          '## ' + tr('المطالبة المستقلة', 'Revendication indépendante', 'Independent claim') + '\n' + tr('جهاز/طريقة في مجال', 'Dispositif/procédé dans le domaine de', 'Apparatus/method in the field of') + ' ' + F + ' «' + T + '» ' + tr('يتميز بـ', 'caractérisé par', 'characterized by') + ': ' + N + '.\n\n' +
-          '## ' + tr('القابلية للتطبيق الصناعي', 'Applicabilité industrielle', 'Industrial applicability') + '\n' + tr('قابل للتصنيع والتسويق ضمن', 'Fabricable et commercialisable dans', 'Manufacturable and marketable in') + ' ' + F + '.';
+        var t = invWhatIf(v.concept);
+        if (!t) return tr('أدخل فكرة/مبدأ أولاً.', 'Saisis d’abord un concept/principe.', 'Enter a concept/principle first.');
+        return tr('# ماذا لو؟\n', '# Et si… ?\n', '# What-If\n') + t;
       },
     },
     {
-      id: 'competitors', ar: 'مصفوفة المنافسين', fr: 'Matrice des concurrents', en: 'Competitor matrix',
+      id: 'studio', ar: 'استوديو النمذجة السريعة', fr: 'Studio de prototypage rapide', en: 'Rapid Prototyping Studio',
       fields: [
-        ['project', tr('مشروعك', 'Ton projet', 'Your project'), ''],
-        ['rivals', tr('المنافسون (افصل بفاصلة)', 'Concurrents (séparés par virgules)', 'Competitors (comma separated)'), tr('منافس أ، منافس ب', 'Concurrent A, Concurrent B', 'Rival A, Rival B')],
-        ['edge', tr('ميزتك الفارقة', 'Ton avantage distinctif', 'Your differentiator'), ''],
+        ['problem', tr('المشكلة', 'Problème', 'Problem'), tr('المشكلة المختارة…', 'Problème choisi…', 'Chosen problem…')],
+        ['domain', tr('المجال (طاقة/فلاحة/صحة/خدمات)', 'Domaine', 'Field'), tr('مثال: الفلاحة', 'Ex. agriculture', 'E.g. agriculture')],
+        ['language', tr('لغة الكود (Arduino/Python/OpenSCAD)', 'Langage (Arduino/Python/OpenSCAD)', 'Code language (Arduino/Python/OpenSCAD)'), 'Arduino'],
       ],
       buildPrompt: function (v) {
-        return 'أنشئ مصفوفة منافسين لمشروع «' + v.project + '» ضد: ' + v.rivals + '، مع التركيز على: ' + v.edge + '. قدّم جدول مقارنة (السعر، الجودة، السرعة، الدعم) ثم فقرة تموقع (Positioning). اكتب بـ' + langName() + '.';
+        return 'أنت مهندس نماذج أولية سريعة. للمشكلة: «' + v.problem + '» في المجال: ' + v.domain + ' قدّم: 1) معمارية (Sensors/Controller/Actuators)، 2) قائمة مكونات BOM مع أسعار تقديرية بالدينار، 3) كود بداية بـ' + (v.language || 'Arduino') + '. اكتب بـ' + langName() + '.';
       },
       offline: function (v) {
-        var P = v.project || tr('مشروعنا', 'notre projet', 'our project');
-        var rivals = (v.rivals || '').split(/[,،]/).map(function (s) { return s.trim(); }).filter(Boolean);
-        if (!rivals.length) rivals = [tr('المنافس أ', 'Concurrent A', 'Rival A'), tr('المنافس ب', 'Concurrent B', 'Rival B')];
-        var E = v.edge || tr('قيمة مضافة واضحة للزبون', 'une valeur ajoutée claire', 'clear added value');
-        var header = tr('المعيار', 'Critère', 'Criterion');
-        var out = tr('# مصفوفة المنافسين — ', '# Matrice concurrentielle — ', '# Competitor matrix — ') + P + '\n\n' +
-          header + ' | ' + P + ' | ' + rivals.join(' | ') + '\n' + '---'.repeat(rivals.length + 2) + '\n';
-        var rows = [
-          [tr('السعر', 'Prix', 'Price'), tr('تنافسي', 'compétitif', 'competitive'), tr('متوسط', 'moyen', 'mid'), tr('مرتفع', 'élevé', 'high')],
-          [tr('الجودة والدعم', 'Qualité & support', 'Quality & support'), tr('عالي', 'élevé', 'high'), tr('متوسط', 'moyen', 'mid'), tr('محدود', 'limité', 'limited')],
-          [tr('سرعة التسليم', 'Délai', 'Delivery speed'), tr('سريع', 'rapide', 'fast'), tr('عادي', 'standard', 'standard'), tr('بطيء', 'lent', 'slow')],
-        ];
-        rows.forEach(function (r) {
-          out += r[0] + ' | ' + r[1] + ' | ' + rivals.map(function (_, i) { return r[2 + (i % 2)] || '—'; }).join(' | ') + '\n';
+        var out = tr('# استوديو النمذجة — المعمارية وقائمة المكونات والكود\n', '# Studio de prototypage — architecture, BOM et code\n', '# Prototyping Studio — architecture, BOM & starter code\n');
+        invArchitecture(v.problem, v.domain).forEach(function (b) {
+          out += '\n[' + b[0] + ' — ' + b[1] + '] ' + b[2] + '\n';
         });
-        out += '\n## ' + tr('التموقع', 'Positionnement', 'Positioning') + '\n' + tr('نتميز بـ', 'Nous nous distinguons par', 'We stand out through') + ': ' + E + '، ' +
-          tr('مع تركيز كامل على رضا الزبون وسرعة التنفيذ.', 'avec un focus total sur la satisfaction client et la rapidité.', 'with full focus on customer satisfaction and speed.');
+        out += '\n## BOM\n';
+        var total = 0;
+        invBom(v.domain).forEach(function (row) {
+          total += row[2];
+          out += '- ' + row[0] + ' (' + row[1] + '): ' + row[2] + ' DZD\n';
+        });
+        out += tr('المجموع التقديري: ', 'Total estimé : ', 'Estimated total: ') + total + ' DZD\n';
+        out += '\n## ' + tr('كود البداية', 'Code de départ', 'Starter code') + ' (' + (v.language || 'Arduino') + ')\n```\n' + invStarterCode(v.language, v.problem) + '\n```';
         return out;
       },
     },
     {
-      id: 'mvp', ar: 'خارطة النموذج الأولي MVP', fr: 'Feuille de route MVP', en: 'MVP roadmap',
+      id: 'team', ar: 'غرفة الفريق (3 وكلاء)', fr: 'Salle d’équipe (3 agents)', en: 'Agent Room (3 agents)',
       fields: [
-        ['idea', tr('الفكرة', 'Idée', 'Idea'), ''],
-        ['user', tr('المستخدم الأول', 'Premier utilisateur', 'First user'), ''],
-        ['core', tr('الميزة الجوهرية', 'Fonctionnalité clé', 'Core feature'), ''],
+        ['problem', tr('المشكلة', 'Problème', 'Problem'), tr('المشكلة الأساسية…', 'Problème central…', 'Core problem…')],
+        ['innovation', tr('الابتكار المقترح', 'Innovation proposée', 'Proposed innovation'), tr('الفكرة المقترحة…', 'Idée proposée…', 'Proposed idea…')],
       ],
       buildPrompt: function (v) {
-        return 'ارسم خارطة طريق MVP لمدة 8 أسابيع لفكرة «' + v.idea + '» للمستخدم الأول: ' + v.user + '، الميزة الجوهرية: ' + v.core + '. قسّمها إلى مراحل أسبوعية مع مخرجات ومؤشرات قياس. اكتب بـ' + langName() + '.';
+        return 'أنت مدير جلسة عصف ذهني بثلاثة وكلاء (حالم، مهندس واقعي، منتقد/محامي شيطان) حول المشكلة: «' + v.problem + '» والابتكار: «' + v.innovation + '». لكل وكيل: منظوره في فقرة قصيرة عملية (تكلفة/طاقة/شبكة/بيئة). اكتب بـ' + langName() + '.';
       },
       offline: function (v) {
-        var I = v.idea || tr('الفكرة', 'l’idée', 'the idea');
-        var U = v.user || tr('المستخدم الأول', 'le premier utilisateur', 'the first user');
-        var C = v.core || tr('الميزة الجوهرية', 'la fonctionnalité clé', 'the core feature');
-        return tr('# خارطة MVP — ', '# Roadmap MVP — ', '# MVP Roadmap — ') + I + '\n\n' +
-          tr('المستخدم الأول:', 'Premier utilisateur :', 'First user:') + ' ' + U + '\n' + tr('الميزة الجوهرية:', 'Fonction clé :', 'Core feature:') + ' ' + C + '\n\n' +
-          tr('الأسبوعان 1–2: التحقق', 'Semaines 1–2 : Validation', 'Weeks 1–2: Validation') + '\n• ' + tr('مقابلات مع 10 مستخدمين من فئة', 'Entretiens avec 10 utilisateurs de', 'Interviews with 10 users from') + ' ' + U + '.\n• ' + tr('هدف: تأكيد أن المشكلة مؤلمة وحاضرة.', 'Objectif : confirmer que le problème est réel et douloureux.', 'Goal: confirm the problem is real and painful.') + '\n\n' +
-          tr('الأسبوعان 3–5: بناء النموذج', 'Semaines 3–5 : Construction', 'Weeks 3–5: Build') + '\n• ' + tr('تنفيذ الميزة الجوهرية فقط:', 'Implémenter uniquement la fonction clé :', 'Build only the core feature:') + ' ' + C + '.\n• ' + tr('لا ميزات جانبية قبل إثبات القيمة.', 'Aucune fonctionnalité annexe avant la preuve de valeur.', 'No side features before proof of value.') + '\n\n' +
-          tr('الأسبوعان 6–8: اختبار السوق', 'Semaines 6–8 : Test marché', 'Weeks 6–8: Market test') + '\n• ' + tr('إطلاق محدود لـ', 'Lancement limité à', 'Limited launch to') + ' ' + U + '.\n• ' + tr('مؤشر النجاح: 60% نشطون أسبوعياً واستعداد للدفع.', 'Succès : 60% d’actifs hebdomadaires et volonté de payer.', 'Success: 60% weekly active and willing to pay.');
+        return tr('# غرفة الفريق\n', '# Salle d’équipe\n', '# Agent Room\n') + invAgentRoom(v.problem, v.innovation).map(function (a) {
+          return '\n' + a[1] + ' ' + a[0] + ':\n' + a[2];
+        }).join('\n');
       },
     },
     {
-      id: 'trl', ar: 'تقييم الجاهزية التكنولوجية TRL 1–9', fr: 'Évaluation TRL 1–9', en: 'TRL 1–9 assessment',
+      id: 'simulation', ar: 'مختبر المحاكاة والجدوى', fr: 'Labo de simulation & faisabilité', en: 'Simulation & Feasibility Lab',
       fields: [
-        ['project', tr('المشروع/التقنية', 'Projet/technologie', 'Project/technology'), ''],
+        ['innovation', tr('الابتكار', 'Innovation', 'Innovation'), tr('وصف الابتكار…', 'Description de l’innovation…', 'Innovation description…')],
+        ['domain', tr('المجال', 'Domaine', 'Field'), tr('مثال: الصحة', 'Ex. santé', 'E.g. health')],
+        ['cost', tr('التكلفة التقديرية (دج — حتى 5000)', 'Coût estimé (DA — max 5000)', 'Estimated cost (DZD — up to 5000)'), '2500'],
+        ['power', tr('الاستهلاك (حتى 50)', 'Consommation (max 50)', 'Power draw (up to 50)'), '20'],
+        ['size', tr('الحجم (حتى 20)', 'Taille (max 20)', 'Size (up to 20)'), '10'],
       ],
-      checks: [
-        tr('تمت صياغة الفكرة والمفهوم', 'Concept formulé', 'Concept formulated'),
-        tr('أُثبت المبدأ تجريبياً', 'Principe prouvé expérimentalement', 'Principle proven experimentally'),
-        tr('نموذج أولي في المختبر', 'Prototype en laboratoire', 'Lab prototype'),
-        tr('اختبار في بيئة محاكاة', 'Test en environnement simulé', 'Test in simulated environment'),
-        tr('نموذج تجريبي في بيئة حقيقية', 'Prototype en environnement réel', 'Prototype in real environment'),
-        tr('تجربة ميدانية مع مستخدمين حقيقيين', 'Essai terrain avec utilisateurs réels', 'Field trial with real users'),
-        tr('نظام مُثبت في تشغيل فعلي', 'Système prouvé en opération réelle', 'System proven in operation'),
-        tr('اعتماد/تصنيع تجاري جارٍ', 'Certification / production commerciale', 'Certified / in commercial production'),
-      ],
-      buildPrompt: function (v, checksDone) {
-        return 'قيّم مستوى الجاهزية التكنولوجية TRL (1–9) لتقنية «' + v.project + '». المراحل المحققة: ' + checksDone.join('، ') + '. اشرح المستوى الحالي والخطوة التالية المطلوبة للانتقال للمستوى الموالي. اكتب بـ' + langName() + '.';
+      buildPrompt: function (v) {
+        return 'قيّم جدوى الابتكار: «' + v.innovation + '» في المجال: ' + v.domain + ' (تكلفة ' + v.cost + ' دج، استهلاك ' + v.power + '، حجم ' + v.size + '). احسب درجة جدوى 0–100 مع تعليل، ثم اذكر 3 مزايا تميّز الفكرة عن الأسبقية (جِدّة تقنية/أداء/تكلفة). اكتب بـ' + langName() + '.';
       },
-      offline: function (v, checksDone) {
-        var P = v.project || tr('التقنية', 'la technologie', 'the technology');
-        var lvl = Math.min(9, checksDone.length + 1);
-        var names = {
-          1: tr('المبدأ الأساسي ملاحظ', 'Principe de base observé', 'Basic principle observed'),
-          2: tr('المفهوم صيغ', 'Concept formulé', 'Concept formulated'),
-          3: tr('إثبات تجريبي للمفهوم', 'Preuve de concept', 'Proof of concept'),
-          4: tr('تحقق مخبري', 'Validation en laboratoire', 'Lab validation'),
-          5: tr('تحقق في بيئة ذات صلة', 'Validation en environnement pertinent', 'Relevant-environment validation'),
-          6: tr('نموذج تجريبي في بيئة حقيقية', 'Démonstrateur en environnement réel', 'Prototype in real environment'),
-          7: tr('اختبار تجريبي تشغيلي', 'Test opérationnel', 'Operational test'),
-          8: tr('نظام مكتمل ومؤهل', 'Système complet qualifié', 'Complete qualified system'),
-          9: tr('تشغيل تجاري مثبت', 'Exploitation commerciale éprouvée', 'Proven commercial operation'),
-        };
-        var next = lvl < 9
-          ? tr('الخطوة التالية: ', 'Étape suivante : ', 'Next step: ') + (checks.length ? '' : '') + tr('إنجاز المرحلة الموالية الموثقة في القائمة أعلاه وجمع أدلة قابلة للقياس.', 'réaliser l’étape documentée suivante et recueillir des preuves mesurables.', 'complete the next documented step and gather measurable evidence.')
-          : tr('التقنية جاهزة للنشر التجاري والتصنيع.', 'Technologie prête pour déploiement commercial.', 'Technology ready for commercial deployment.');
-        return tr('# تقييم TRL — ', '# Évaluation TRL — ', '# TRL Assessment — ') + P + '\n\n' +
-          tr('المستوى الحالي:', 'Niveau actuel :', 'Current level:') + ' TRL ' + lvl + ' — ' + names[lvl] + '\n' +
-          tr('المراحل المحققة:', 'Étapes réalisées :', 'Achieved steps:') + ' ' + (checksDone.length ? checksDone.join('، ') : '—') + '\n\n' + next;
+      offline: function (v) {
+        var score = Math.round(invStressScore(v.cost, v.power, v.size) * 10) / 10;
+        var verdict = score >= 75 ? tr('ممتاز — الجدوى مرتفعة', 'Excellent — faisabilité élevée', 'Excellent — high feasibility')
+          : score >= 50 ? tr('جيد — قابل للتطوير', 'Bon — perfectible', 'Good — improvable')
+          : score >= 25 ? tr('متوسط — حسّن العامل الأضعف', 'Moyen — améliore le facteur faible', 'Average — improve the weakest factor')
+          : tr('حرج — أعد التفكير في التكلفة/الطاقة/الحجم', 'Critique — repense coût/énergie/taille', 'Critical — rethink cost/power/size');
+        return tr('# مختبر المحاكاة\n', '# Labo de simulation\n', '# Simulation Lab\n') +
+          tr('درجة الجدوى: ', 'Score de faisabilité : ', 'Feasibility score: ') + score + '/100 — ' + verdict + '\n\n' +
+          tr('## التميّز عن الأسبقية (Prior Art)\n', '## Différenciation (art antérieur)\n', '## Prior-art differentiation\n') +
+          invPriorArt(v.innovation, v.domain).map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n');
       },
     },
     {
-      id: 'pitch', ar: 'ملخص العرض للمستثمرين', fr: 'Résumé investisseur', en: 'Investor pitch summary',
+      id: 'inapi', ar: 'صياغة براءة INAPI / ONDA', fr: 'Rédaction de brevet INAPI / ONDA', en: 'INAPI / ONDA Patent Drafting',
       fields: [
-        ['name', tr('اسم الشركة الناشئة', 'Nom de la startup', 'Startup name'), ''],
-        ['problem', tr('المشكلة', 'Problème', 'Problem'), ''],
-        ['solution', tr('الحل', 'Solution', 'Solution'), ''],
-        ['market', tr('حجم السوق', 'Taille du marché', 'Market size'), ''],
-        ['ask', tr('الطلب (التمويل)', 'Le financement demandé', 'Funding ask'), ''],
+        ['title', tr('عنوان الاختراع', 'Titre de l’invention', 'Invention title'), tr('عنوان الجهاز/الابتكار…', 'Titre du dispositif…', 'Device/invention title…')],
+        ['field', tr('المجال التقني', 'Domaine technique', 'Technical field'), tr('المجال…', 'Domaine…', 'Field…')],
+        ['problem', tr('المشكلة التقنية', 'Problème technique', 'Technical problem'), tr('المشكلة…', 'Problème…', 'Problem…')],
+        ['innovation', tr('الابتكار', 'Innovation', 'Innovation'), tr('جوهر الابتكار…', 'Cœur de l’innovation…', 'Core innovation…')],
+        ['description', tr('الوصف (اختياري)', 'Description (optionnel)', 'Description (optional)'), tr('وصف تنفيذي…', 'Description exécutive…', 'Executive description…')],
       ],
       buildPrompt: function (v) {
-        return 'اكتب ملخصاً تنفيذياً جذاباً لمستثمرين عن شركة «' + v.name + '»: المشكلة: ' + v.problem + '، الحل: ' + v.solution + '، السوق: ' + v.market + '، وتطلب: ' + v.ask + '. هيكل: المشكلة، الحل، السوق، نموذج الربح، الطلب. اكتب بـ' + langName() + ' بأسلوب احترافي مختصر.';
+        return 'صِغ مسودة براءة INAPI/ONDA للاختراع: «' + v.title + '» في المجال: ' + v.field + ' تعالج المشكلة: ' + v.problem + ' بابتكار: ' + v.innovation + '. قدّم: ادعاءات مرقمة (claims) + حقول المستند القانوني (عنوان/مجال/مشكلة/وصف/ابتكار). اكتب بـ' + langName() + '.';
       },
       offline: function (v) {
-        var N = v.name || tr('شركتنا الناشئة', 'notre startup', 'our startup');
-        var P = v.problem || tr('مشكلة حقيقية لدى الزبائن', 'un vrai problème client', 'a real customer problem');
-        var S = v.solution || tr('حل عملي سريع التنفيذ', 'une solution pratique et rapide', 'a practical fast solution');
-        var M = v.market || tr('سوق نامٍ وواعد', 'un marché prometteur en croissance', 'a promising growing market');
-        var A = v.ask || tr('تمويلاً أولياً متواضعاً', 'un financement initial modeste', 'modest seed funding');
-        return tr('# ملخص تنفيذي — ', '# Résumé exécutif — ', '# Executive summary — ') + N + '\n\n' +
-          tr('المشكلة:', 'Problème :', 'Problem:') + ' ' + P + '.\n' +
-          tr('الحل:', 'Solution :', 'Solution:') + ' ' + S + '.\n' +
-          tr('السوق:', 'Marché :', 'Market:') + ' ' + M + '.\n' +
-          tr('نموذج الربح:', 'Modèle économique :', 'Business model:') + ' ' + tr('اشتراكات شهرية منخفضة مع حصة من المعاملات.', 'abonnements mensuels abordables + commission sur transactions.', 'affordable monthly subscriptions + transaction fees.') + '\n' +
-          tr('الطلب:', 'Demande :', 'Ask:') + ' ' + tr('نبحث عن', 'Nous recherchons') + ' ' + A + ' ' + tr('مقابل حصة من الشركة ودعم شبكة علاقات.', 'contre une participation et un appui réseau.', 'in exchange for equity and network support.');
+        var out = tr('# مسودة براءة INAPI / ONDA\n', '# Brouillon de brevet INAPI / ONDA\n', '# INAPI / ONDA patent draft\n');
+        out += '\n## ' + tr('الادعاءات', 'Revendications', 'Claims') + '\n';
+        invClaims(v.title, v.field, v.problem, v.innovation).forEach(function (c, i) { out += (i + 1) + '. ' + c + '\n'; });
+        out += '\n## ' + tr('الحقول القانونية', 'Champs juridiques', 'Legal fields') + '\n';
+        invLegalFields(v.title, v.field, v.problem, v.innovation, v.description).forEach(function (pr) {
+          out += '- ' + pr[0] + ': ' + pr[1] + '\n';
+        });
+        return out;
       },
     },
   ];
+
   var checks = []; // filled for TRL tool
 
   function toolCardHtml(tool) {
@@ -844,12 +975,19 @@
       acadState.flashcards = cards;
       var box = $('#acCardsBox');
       if (!cards.length) { box.innerHTML = '<p class="dim">' + esc(tr('لا بطاقات بعد — لخّص أولاً.', 'Aucune carte — résume d’abord.', 'No cards yet — summarize first.')) + '</p>'; return; }
-      box.innerHTML = '<h4>' + esc(tr('بطاقات تعليمية (انقر للقلب)', 'Flashcards (clique pour retourner)', 'Flashcards (click to flip)')) + '</h4><div class="flash-grid">' +
+      box.innerHTML = '<h4>' + esc(tr('بطاقات تعليمية (انقر للقلب)', 'Flashcards (clique pour retourner)', 'Flashcards (click to flip)')) + '</h4>' +
+        (('wakeLock' in navigator) ? '<div class="row gap mt"><button type="button" class="btn btn-glass wake-btn' + (wakeOn ? ' on' : '') + '" id="acWake">' + esc(tr('إبقاء الشاشة مضيئة أثناء المذاكرة', 'Garder l’écran allumé pendant l’étude', 'Keep screen awake while studying')) + '</button></div>' : '') +
+        '<div class="flash-grid">' +
         cards.map(function (c) {
           return '<div class="flashcard" tabindex="0"><div class="flash-inner"><div class="flash-face">' + esc(c.q) + '</div><div class="flash-face flash-back">' + esc(c.a) + '</div></div></div>';
         }).join('') + '</div>';
       $$('.flashcard', box).forEach(function (el) {
-        el.addEventListener('click', function () { el.classList.toggle('flipped'); });
+        el.addEventListener('click', function () { el.classList.toggle('flipped'); if (wakeOn) acquireWake(); });
+      });
+      var acWakeBtn = $('#acWake');
+      if (acWakeBtn) acWakeBtn.addEventListener('click', function () {
+        setWakeOn(!wakeOn);
+        acWakeBtn.classList.toggle('on', wakeOn);
       });
     }
     function renderMcqs(list) {
@@ -1034,6 +1172,8 @@
       '<button type="button" class="btn btn-primary" id="ltGen">' + esc(tr('إنشاء الرسالة', 'Générer la lettre', 'Generate letter')) + '</button>' +
       '<button type="button" class="btn btn-glass" id="ltCopy" disabled>' + esc(tr('نسخ', 'Copier', 'Copy')) + '</button>' +
       '<button type="button" class="btn btn-glass" id="ltPrint" disabled>' + esc(tr('طباعة A4', 'Imprimer A4', 'Print A4')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="ltDoc" disabled>' + esc(tr('تصدير Word (.doc)', 'Exporter Word (.doc)', 'Export Word (.doc)')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="ltShare" disabled>' + esc(tr('مشاركة', 'Partager', 'Share')) + '</button>' +
       '</div>' +
       '<pre class="output mt" id="ltOut" hidden></pre>' +
       '</div>';
@@ -1210,8 +1350,18 @@
       out.textContent = text; out.hidden = false;
       $('#ltCopy').disabled = false;
       $('#ltPrint').disabled = false;
+      $('#ltDoc').disabled = false;
+      $('#ltShare').disabled = false;
     });
     $('#ltCopy').addEventListener('click', function () { if (ltLast) copyText(ltLast); });
+    $('#ltDoc').addEventListener('click', function () {
+      if (!ltLast) return;
+      downloadDoc(ltKind === 'req' ? 'internship-request' : 'motivation-letter',
+        tr('رسالة رسمية', 'Lettre officielle', 'Official letter'), ltLast);
+    });
+    $('#ltShare').addEventListener('click', function () {
+      if (ltLast) shareText(tr('رسالة رسمية', 'Lettre officielle', 'Official letter'), ltLast);
+    });
     $('#ltPrint').addEventListener('click', function () {
       if (!ltLast) return;
       printHTML(letterDoc(tr('رسالة رسمية', 'Lettre officielle', 'Official letter'),
@@ -1298,22 +1448,21 @@
       '<div class="page-head"><h1>' + esc(tr('مذكرة التخرج — مشروع 1275', 'Mémoire — Projet 1275', 'Graduation thesis — 1275 startup')) + '</h1>' +
       '<p>' + esc(tr('مشروع مؤسسة ناشئة وفق القرار الوزاري 1275: لوحة نموذج عمل تفاعلية، قائمة تحقق، مدقق مشكلة/فرضية، ومحاكي لجنة مناقشة.', 'Projet de startup (décret 1275) : canvas interactif, checklist, validateur problème/hypothèse et jury simulé.', 'Startup project under decree 1275: interactive BMC canvas, checklist, problem/hypothesis validator and mock jury.')) + '</p></div>' +
 
-      '<div class="card"><h3>' + esc(tr('قائمة تحقق المرسوم 1275', 'Checklist décret 1275', 'Decree 1275 checklist')) + '</h3>' +
+      '<div class="split-studio"><div class="pane pane-sticky"><div class="card"><h3>' + esc(tr('قائمة تحقق المرسوم 1275', 'Checklist décret 1275', 'Decree 1275 checklist')) + '</h3>' +
       '<div class="bar" style="margin:8px 0 12px"><i style="width:' + pct + '%"></i></div>' +
       '<p class="dim small">' + doneCount + '/' + CHECK1275.length + ' — ' + pct + '%</p>' +
       CHECK1275.map(function (c, i) {
         return '<label class="check-row"><input type="checkbox" data-chk1275="' + i + '"' + (state.checklist1275[i] ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
-      }).join('') + '</div>' +
-
-      '<div class="card"><div class="row gap" style="justify-content:space-between"><h3 style="margin:0">' +
+      }).join('') + '</div></div><div class="pane"><div class="card"><div class="row gap" style="justify-content:space-between"><h3 style="margin:0">' +
       esc(tr('نموذج العمل التجاري BMC — 9 كتل', 'Business Model Canvas — 9 blocs', 'Business Model Canvas — 9 blocks')) + '</h3>' +
-      '<button type="button" class="btn btn-primary" id="bmcToDeck">' + esc(tr('تصدير إلى مُعرِض', 'Exporter vers Présentateur', 'Export to Presenter')) + '</button></div>' +
+      '<button type="button" class="btn btn-primary" id="bmcToDeck">' + esc(tr('تصدير إلى مُعرِض', 'Exporter vers Présentateur', 'Export to Presenter')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="bmcPptx">' + esc(tr('تصدير PowerPoint (.pptx)', 'Exporter PowerPoint (.pptx)', 'Export PowerPoint (.pptx)')) + '</button></div>' +
       '<div class="bmc-grid mt">' +
       BMC_BLOCKS.map(function (b) {
         return '<div class="card bmc-block" style="margin:0"><h4>' + esc(b[1]) + '</h4>' +
           '<textarea class="glass-input" data-bmc="' + b[0] + '" placeholder="' + esc(tr('اكتب هنا…', 'Écris ici…', 'Write here…')) + '">' + esc(state.bmc[b[0]] || '') + '</textarea></div>';
       }).join('') +
-      '</div></div>' +
+      '</div></div></div></div>' +
 
       '<div class="card"><h3>' + esc(tr('مدقق المشكلة والفرضية', 'Validateur problème & hypothèse', 'Problem & hypothesis validator')) + '</h3>' +
       '<div class="form-grid">' +
@@ -1348,9 +1497,17 @@
         saveState();
       });
     });
+    var bmcPptxBtn = $('#bmcPptx');
+    if (bmcPptxBtn) bmcPptxBtn.addEventListener('click', function () {
+      var tmpDeck = {
+        name: tr('نموذج BMC — مشروع 1275', 'Canvas BMC — Projet 1275', 'BMC Canvas — 1275 Project'),
+        slides: BMC_BLOCKS.map(function (b) { return { type: 'text', title: b[1], subtitle: '', notes: '', body: state.bmc[b[0]] || '' }; }),
+      };
+      exportDeckPptx(tmpDeck);
+    });
     $('#bmcToDeck').addEventListener('click', function () {
       var slides = BMC_BLOCKS.map(function (b) {
-        return { type: 'text', title: b[1], body: state.bmc[b[0]] || '' };
+        return { type: 'text', title: b[1], subtitle: '', notes: '', body: state.bmc[b[0]] || '' };
       });
       var deck = { id: uid('deck'), name: tr('نموذج BMC — مشروع 1275', 'Canvas BMC — Projet 1275', 'BMC Canvas — 1275 Project'), slides: slides };
       state.decks.push(deck);
@@ -1488,7 +1645,7 @@
       var body = lines.slice(1).join('\n');
       if (!body && lines.length > 1) body = lines.slice(1).join('\n');
       if (!body) body = lines.join('\n');
-      slides.push({ type: 'text', title: title || (tr('شريحة ', 'Diapo ', 'Slide ') + (i + 1)), body: body === title ? '' : body });
+      slides.push({ type: 'text', title: title || (tr('شريحة ', 'Diapo ', 'Slide ') + (i + 1)), subtitle: '', notes: '', body: body === title ? '' : body });
     });
     return slides;
   }
@@ -1550,7 +1707,8 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto" role="img">' + s + '</svg>';
   }
   function slideInner(slide) {
-    var h = '<h2>' + esc(slide.title || '') + '</h2>';
+    var h = '<h2>' + esc(slide.title || '') + '</h2>' +
+      (slide.subtitle ? '<div class="ssub">' + esc(slide.subtitle) + '</div>' : '');
     if (slide.type === 'table' && slide.table) {
       var t = slide.table;
       h += '<table><thead><tr>' + (t.headers || []).map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -1589,7 +1747,8 @@
           '<span class="pill">' + esc(s.type) + '</span></div>';
       }).join('');
 
-      var fields = '<label><span>' + esc(tr('عنوان الشريحة', 'Titre de la diapo', 'Slide title')) + '</span><input class="glass-input" id="slTitle" value="' + esc(slide.title || '') + '"></label>';
+      var fields = '<label><span>' + esc(tr('عنوان الشريحة', 'Titre de la diapo', 'Slide title')) + '</span><input class="glass-input" id="slTitle" value="' + esc(slide.title || '') + '"></label>' +
+        '<label><span>' + esc(tr('العنوان الفرعي', 'Sous-titre', 'Subtitle')) + '</span><input class="glass-input" id="slSubtitle" value="' + esc(slide.subtitle || '') + '"></label>';
       if (slide.type === 'table') {
         if (!slide.table) slide.table = { headers: ['A', 'B'], rows: [['', '']] };
         fields += '<div id="slTableBox"></div>' +
@@ -1608,6 +1767,7 @@
       } else {
         fields += '<label><span>' + esc(tr('المحتوى', 'Contenu', 'Body')) + '</span><textarea id="slBody" class="glass-input" style="min-height:160px">' + esc(slide.body || '') + '</textarea></label>';
       }
+      fields += '<label><span>' + esc(tr('ملاحظات المتحدث (لا تظهر في الشريحة)', 'Notes du présentateur (hors diapo)', 'Speaker notes (not on slide)')) + '</span><textarea id="slNotes" class="glass-input" placeholder="' + esc(tr('نقاط تشرحها شفهياً…', 'Points à expliquer à l’oral…', 'Points to explain verbally…')) + '">' + esc(slide.notes || '') + '</textarea></label>';
 
       editorHtml =
         '<div class="card"><h3>' + esc(tr('تحرير الشريحة', 'Édition de la diapo', 'Slide editor')) + '</h3>' +
@@ -1636,7 +1796,9 @@
         '<div class="row gap mt">' +
         '<button type="button" class="btn btn-primary" id="deckShow">' + esc(tr('عرض كامل الشاشة', 'Plein écran', 'Fullscreen show')) + '</button>' +
         '<button type="button" class="btn btn-glass" id="deckHtml">' + esc(tr('تحميل HTML مستقل', 'Télécharger HTML', 'Download standalone HTML')) + '</button>' +
+        '<button type="button" class="btn btn-primary" id="deckPptx">' + esc(tr('تصدير PowerPoint (.pptx)', 'Exporter PowerPoint (.pptx)', 'Export PowerPoint (.pptx)')) + '</button>' +
         '<button type="button" class="btn btn-glass" id="deckPrint">' + esc(tr('طباعة / PDF', 'Imprimer / PDF', 'Print / PDF')) + '</button>' +
+        (('wakeLock' in navigator) ? '<button type="button" class="btn btn-glass wake-btn' + (wakeOn ? ' on' : '') + '" id="deckWake">' + esc(tr('إبقاء الشاشة مضيئة', 'Garder l’écran allumé', 'Keep screen awake')) + '</button>' : '') +
         '</div></div>';
     }
 
@@ -1653,13 +1815,13 @@
       '<button type="button" class="btn btn-glass" id="aiDeckOff">' + esc(tr('مخطط أوفلاين', 'Plan hors-ligne', 'Offline outline')) + '</button></div>' +
       '<pre class="output mt" id="aiDeckOut" hidden></pre></div>' +
 
-      '<div class="grid2" style="align-items:start">' +
-      '<div class="card"><div class="row gap" style="justify-content:space-between"><h3 style="margin:0">' + esc(tr('عروضي', 'Mes présentations', 'My decks')) + '</h3>' +
+      '<div class="split-studio">' +
+      '<div class="pane pane-sticky"><div class="card"><div class="row gap" style="justify-content:space-between"><h3 style="margin:0">' + esc(tr('عروضي', 'Mes présentations', 'My decks')) + '</h3>' +
       '<button type="button" class="btn btn-primary" id="deckNew">+ ' + esc(tr('عرض جديد', 'Nouvelle présentation', 'New deck')) + '</button></div>' +
       '<div class="deck-list mt">' + (decksHtml || '<p class="dim">' + esc(tr('لا عروض بعد — أنشئ أول عرض أو ولّده بالذكاء الاصطناعي.', 'Aucune présentation — crée la première ou génère-la par IA.', 'No decks yet — create the first or generate one with AI.')) + '</p>') + '</div>' +
       (deck ? '<label class="mt"><span>' + esc(tr('اسم العرض', 'Nom de la présentation', 'Deck name')) + '</span><input id="deckName" class="glass-input" value="' + esc(deck.name) + '"></label>' : '') +
-      '</div>' +
-      '<div>' + editorHtml + '</div>' +
+      '</div></div>' +
+      '<div class="pane">' + editorHtml + '</div>' +
       '</div>';
 
     // ── bindings ──
@@ -1684,7 +1846,7 @@
     var newBtn = $('#deckNew');
     if (newBtn) newBtn.addEventListener('click', function () {
       var d = createDeckFromText(tr('عرض بدون عنوان', 'Présentation sans titre', 'Untitled deck'), '');
-      d.slides = [{ type: 'text', title: tr('عنوان العرض', 'Titre de la présentation', 'Presentation title'), body: '' }];
+      d.slides = [{ type: 'text', title: tr('عنوان العرض', 'Titre de la présentation', 'Presentation title'), subtitle: '', notes: '', body: '' }];
       saveState();
       presState.deckId = d.id; presState.slideIdx = 0;
       renderPresenter();
@@ -1703,7 +1865,7 @@
         [tr('خطة التنفيذ', 'Plan d’exécution', 'Execution plan'), tr('مراحل واضحة بآجال ومؤشرات نجاح.', 'Étapes claires avec délais et indicateurs.', 'Clear steps with deadlines and success metrics.')],
         [tr('الخاتمة والدعوة للعمل', 'Conclusion et appel à l’action', 'Conclusion & call to action'), tr('الخلاصة وطلب واضح للجمهور (' + '', 'Résumé et demande claire au public (', 'Summary and a clear ask to the audience (') + A + ').'],
       ];
-      return secs.map(function (s) { return { type: 'text', title: s[0], body: s[1] }; });
+      return secs.map(function (s) { return { type: 'text', title: s[0], subtitle: '', notes: '', body: s[1] }; });
     }
     function aiDeckSlides(topic, aud) {
       var prompt = 'أنشئ عرضاً تقديمياً من 6-8 شرائح حول «' + topic + '» موجهاً لـ: ' + (aud || tr('جمهور عام', 'public général', 'general audience')) + '.\n' +
@@ -1767,6 +1929,10 @@
     });
     var titleInp = $('#slTitle');
     if (titleInp) titleInp.addEventListener('input', function () { setSlideTitle(titleInp.value); updatePreview(); });
+    var subInp = $('#slSubtitle');
+    if (subInp) subInp.addEventListener('input', function () { slide.subtitle = subInp.value; saveState(); updatePreview(); });
+    var notesInp = $('#slNotes');
+    if (notesInp) notesInp.addEventListener('input', function () { slide.notes = notesInp.value; saveState(); });
     var bodyInp = $('#slBody');
     if (bodyInp) bodyInp.addEventListener('input', function () { slide.body = bodyInp.value; saveState(); updatePreview(); });
     var kindSel = $('#slChartKind');
@@ -1842,16 +2008,16 @@
     });
     if (del) del.addEventListener('click', function () {
       deck.slides.splice(presState.slideIdx, 1);
-      if (!deck.slides.length) deck.slides.push({ type: 'text', title: '', body: '' });
+      if (!deck.slides.length) deck.slides.push({ type: 'text', title: '', subtitle: '', notes: '', body: '' });
       presState.slideIdx = Math.max(0, presState.slideIdx - 1);
       saveState(); renderPresenter();
     });
     function addSlide(type) {
       var s = type === 'table'
-        ? { type: 'table', title: tr('جدول جديد', 'Nouveau tableau', 'New table'), table: { headers: ['A', 'B'], rows: [['', '']] } }
+        ? { type: 'table', title: tr('جدول جديد', 'Nouveau tableau', 'New table'), subtitle: '', notes: '', table: { headers: ['A', 'B'], rows: [['', '']] } }
         : (type === 'chart'
           ? { type: 'chart', title: tr('رسم بياني', 'Graphique', 'Chart'), chart: { kind: 'bar', data: '2023: 40\n2024: 65\n2025: 80' }, body: '' }
-          : { type: 'text', title: '', body: '' });
+          : { type: 'text', title: '', subtitle: '', notes: '', body: '' });
       deck.slides.push(s);
       presState.slideIdx = deck.slides.length - 1;
       saveState(); renderPresenter();
@@ -1865,6 +2031,13 @@
     if (showBtn) showBtn.addEventListener('click', function () { openSlideshow(deck, presState.slideIdx); });
     var htmlBtn = $('#deckHtml');
     if (htmlBtn) htmlBtn.addEventListener('click', function () { downloadDeckHtml(deck); });
+    var pptxBtn = $('#deckPptx');
+    if (pptxBtn) pptxBtn.addEventListener('click', function () { exportDeckPptx(deck); });
+    var deckWakeBtn = $('#deckWake');
+    if (deckWakeBtn) deckWakeBtn.addEventListener('click', function () {
+      setWakeOn(!wakeOn);
+      deckWakeBtn.classList.toggle('on', wakeOn);
+    });
     var printBtn = $('#deckPrint');
     if (printBtn) printBtn.addEventListener('click', function () {
       var html = deck.slides.map(function (s) { return slideHTML(s); }).join('');
@@ -1880,6 +2053,7 @@
     ov.dataset.deckId = deck.id;
     ov.hidden = false;
     document.body.style.overflow = 'hidden';
+    if (wakeOn) acquireWake();
     renderShowSlide();
   }
   function renderShowSlide() {
@@ -1893,23 +2067,200 @@
     var ov = $('#slideshow');
     ov.hidden = true;
     document.body.style.overflow = '';
+    releaseWake();
   }
-  function downloadDeckHtml(deck) {
-    var slidesHtml = deck.slides.map(function (s) {
-      return '<section class="slide">' + slideInner(s) + '</section>';
+  function buildDeckHtml(deck) {
+    var dir = lang() === 'ar' ? 'rtl' : 'ltr';
+    var L = lang();
+    var labels = {
+      prev: L === 'ar' ? 'السابق' : (L === 'fr' ? 'Précédent' : 'Previous'),
+      next: L === 'ar' ? 'التالي' : (L === 'fr' ? 'Suivant' : 'Next'),
+      theme: L === 'ar' ? 'المظهر' : (L === 'fr' ? 'Thème' : 'Theme'),
+      full: L === 'ar' ? 'ملء الشاشة' : (L === 'fr' ? 'Plein écran' : 'Fullscreen'),
+      notes: L === 'ar' ? 'الملاحظات' : (L === 'fr' ? 'Notes' : 'Notes'),
+    };
+    function bodyHtml(body) {
+      var lines = String(body || '').split('\n');
+      var html = '', inList = false;
+      lines.forEach(function (ln) {
+        var t = ln.trim();
+        var isBullet = /^[-•*]\s+/.test(t);
+        if (isBullet) {
+          if (!inList) { html += '<ul>'; inList = true; }
+          html += '<li>' + esc(t.replace(/^[-•*]\s+/, '')) + '</li>';
+        } else {
+          if (inList) { html += '</ul>'; inList = false; }
+          if (t) html += '<p>' + esc(t) + '</p>';
+        }
+      });
+      if (inList) html += '</ul>';
+      return html;
+    }
+    var slidesHtml = deck.slides.map(function (s, i) {
+      var inner = '<h1>' + esc(s.title || '') + '</h1>';
+      if (s.subtitle) inner += '<div class="subtitle">' + esc(s.subtitle) + '</div>';
+      if (s.type === 'table' && s.table) {
+        inner += '<table><thead><tr>' + (s.table.headers || []).map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          (s.table.rows || []).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+      } else if (s.type === 'chart' && s.chart) {
+        inner += chartSvg(s.chart.kind || 'bar', parseChartData(s.chart.data || ''));
+        if (s.body) inner += bodyHtml(s.body);
+      } else {
+        inner += bodyHtml(s.body);
+      }
+      var notes = s.notes ? '<aside class="notes"><strong>' + esc(labels.notes) + '</strong><div>' + esc(s.notes).replace(/\n/g, '<br>') + '</div></aside>' : '';
+      return '<section class="slide' + (i === 0 ? ' on' : '') + '">' + inner + notes + '</section>';
     }).join('\n');
-    var doc = '<!doctype html>\n<html lang="' + lang() + '" dir="' + (lang() === 'ar' ? 'rtl' : 'ltr') + '">\n<head><meta charset="utf-8">' +
+
+    var css = [
+      'body{margin:0;font-family:Cairo,system-ui,sans-serif;background:#0b0f19;color:#fff;overflow:hidden}',
+      'body.light{background:#f8fafc;color:#111827}',
+      '#stage{position:fixed;inset:0;width:100vw;height:100vh}',
+      '.slide{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:6vh 7vw;box-sizing:border-box;overflow-y:auto}',
+      '.slide.on{display:flex}',
+      '.slide h1{color:#facc15;font-size:calc(var(--fs,32pt)*1.7);margin:0 0 .35em;font-weight:900;line-height:1.25}',
+      'body.light .slide h1{color:#7c3aed}',
+      '.subtitle{color:#e2e8f0;font-size:calc(var(--fs,32pt)*1.05);margin:0 0 .8em;opacity:.92}',
+      'body.light .subtitle{color:#334155}',
+      '.slide p{font-size:var(--fs,32pt);line-height:1.65;margin:.25em 0}',
+      '.slide ul{font-size:var(--fs,32pt);line-height:1.65;margin:.2em 0;padding-inline-start:1.2em}',
+      '.slide svg{max-width:min(100%,900px);max-height:52vh;margin:0 auto;height:auto}',
+      '.slide table{border-collapse:collapse;font-size:calc(var(--fs,32pt)*.85);width:100%}',
+      '.slide th,.slide td{border:1px solid rgba(148,163,184,.55);padding:.35em .5em;text-align:center}',
+      '.slide th{background:#1e293b;color:#facc15}body.light .slide th{background:#eef2ff;color:#3730a3}',
+      '.notes{display:none;margin-top:1em;padding:.7em 1em;border:1px dashed rgba(250,204,21,.65);border-radius:12px;font-size:calc(var(--fs,32pt)*.8);line-height:1.6}',
+      'body.show-notes .notes{display:block}',
+      '#bar{position:fixed;bottom:14px;inset-inline:0;display:flex;justify-content:center;gap:10px;align-items:center;transition:opacity .5s;z-index:5;flex-wrap:wrap;padding:0 10px}',
+      '#bar.hide{opacity:0;pointer-events:none}',
+      '#bar button{font-family:inherit;font-weight:800;font-size:15px;padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(20,24,48,.78);color:#fff;cursor:pointer}',
+      'body.light #bar button{background:rgba(255,255,255,.88);color:#111827;border-color:rgba(0,0,0,.15)}',
+      '#counter{font-weight:900;font-size:15px;padding:9px 14px;border-radius:999px;background:rgba(20,24,48,.78);color:#facc15}',
+      'body.light #counter{background:rgba(255,255,255,.88);color:#7c3aed}',
+      '@page{size:A4 landscape;margin:0}',
+      '@media print{body{overflow:visible;background:#fff;color:#111}#bar{display:none!important}#stage{position:static;width:auto;height:auto}.slide{position:relative;display:flex!important;page-break-after:always;width:100%;height:190mm;padding:10mm;color:#111}.slide h1{color:#111}.subtitle{color:#333}.notes{display:block!important;border-color:#999}}',
+    ].join('\n');
+
+    var scriptLines = [
+      'var slides=Array.prototype.slice.call(document.querySelectorAll(".slide"));',
+      'var idx=0,fs=32,bar=document.getElementById("bar"),counter=document.getElementById("counter"),stage=document.getElementById("stage");',
+      'var rtl=document.documentElement.dir==="rtl";',
+      'function show(i){idx=Math.max(0,Math.min(slides.length-1,i));slides.forEach(function(s,k){s.classList.toggle("on",k===idx);});counter.textContent=(idx+1)+" / "+slides.length;wake();}',
+      'function next(){show(idx+1);}function prev(){show(idx-1);}',
+      'function applyFs(){stage.style.setProperty("--fs",fs+"pt");}',
+      'document.getElementById("btnNext").onclick=function(){next();};',
+      'document.getElementById("btnPrev").onclick=function(){prev();};',
+      'document.getElementById("btnFsOut").onclick=function(){fs=Math.max(20,fs-2);applyFs();};',
+      'document.getElementById("btnFsIn").onclick=function(){fs=Math.min(44,fs+2);applyFs();};',
+      'document.getElementById("btnTheme").onclick=function(){document.body.classList.toggle("light");};',
+      'document.getElementById("btnNotes").onclick=function(){document.body.classList.toggle("show-notes");};',
+      'document.getElementById("btnFull").onclick=function(){var el=document.documentElement;if(el.requestFullscreen)el.requestFullscreen();};',
+      'var timer=null;function wake(){bar.classList.remove("hide");clearTimeout(timer);timer=setTimeout(function(){bar.classList.add("hide");},2500);}',
+      '["mousemove","touchstart","keydown"].forEach(function(ev){document.addEventListener(ev,wake,{passive:true});});',
+      'document.addEventListener("keydown",function(e){if(e.key==="ArrowLeft"){rtl?next():prev();}else if(e.key==="ArrowRight"){rtl?prev():next();}else if(e.key===" "||e.key==="PageDown"){e.preventDefault();next();}else if(e.key==="PageUp"){prev();}else if(e.key==="Home"){show(0);}else if(e.key==="End"){show(slides.length-1);}else if(e.key==="n"||e.key==="N"){document.body.classList.toggle("show-notes");}else if(e.key==="f"||e.key==="F"){document.getElementById("btnFull").click();}else if(e.key==="Escape"){document.body.classList.remove("show-notes");}});',
+      'var tx=null,ty=null;',
+      'document.addEventListener("touchstart",function(e){tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});',
+      'document.addEventListener("touchend",function(e){if(tx===null)return;var dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){if(dx<0){next();}else{prev();}}tx=null;},{passive:true});',
+      'applyFs();show(0);',
+    ];
+
+    return '<!doctype html>\n<html lang="' + L + '" dir="' + dir + '">\n<head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>' + esc(deck.name) + '</title>' +
       '<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">' +
-      '<style>body{font-family:Cairo,system-ui,sans-serif;margin:0;background:#0b1026;color:#141a2e}' +
-      '.slide{aspect-ratio:16/9;max-width:1100px;margin:24px auto;background:linear-gradient(150deg,#ffffff,#eef1f8);border-radius:20px;padding:5%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35)}' +
-      '.slide h2{margin:0 0 .4em;font-weight:900}.sbody{white-space:pre-wrap;line-height:1.7}' +
-      'table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:.35em .5em;text-align:center}' +
-      '@media print{body{background:#fff}.slide{box-shadow:none;border-radius:0;page-break-after:always;margin:0;max-width:none}}</style></head>\n<body>\n' +
-      slidesHtml + '\n</body></html>';
-    download((deck.name || 'deck').replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 60) + '.html', doc, 'text/html;charset=utf-8');
-    toast(tr('تم تحميل العرض كملف HTML ✓', 'Présentation téléchargée en HTML ✓', 'Deck downloaded as HTML ✓'), 'ok');
+      '<style>\n' + css + '\n</style></head>\n<body>\n' +
+      '<main id="stage">' + slidesHtml + '</main>\n' +
+      '<div id="bar">' +
+      '<button id="btnPrev" type="button">' + esc(labels.prev) + '</button>' +
+      '<span id="counter">1 / ' + deck.slides.length + '</span>' +
+      '<button id="btnNext" type="button">' + esc(labels.next) + '</button>' +
+      '<button id="btnFsOut" type="button">A-</button>' +
+      '<button id="btnFsIn" type="button">A+</button>' +
+      '<button id="btnTheme" type="button">' + esc(labels.theme) + '</button>' +
+      '<button id="btnNotes" type="button">' + esc(labels.notes) + '</button>' +
+      '<button id="btnFull" type="button">' + esc(labels.full) + '</button>' +
+      '</div>\n<script>\n' + scriptLines.join('\n') + '\n</script>\n</body></html>';
+  }
+
+  function downloadDeckHtml(deck) {
+    var name = (deck.name || 'deck').replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 60) || 'deck';
+    download(name + '.html', buildDeckHtml(deck), 'text/html;charset=utf-8');
+    toast(tr('تم تحميل العرض كملف HTML تفاعلي ✓', 'Présentation téléchargée en HTML interactif ✓', 'Interactive HTML deck downloaded ✓'), 'ok');
+  }
+
+  // Genuine PowerPoint export via PptxGenJS (CDN-cached in sw.js for offline use).
+  function exportDeckPptx(deck) {
+    if (typeof window.PptxGenJS === 'undefined') {
+      toast(tr('مكتبة PowerPoint غير محمّلة بعد — تحقق من الاتصال وحاول مجدداً (ستُخزّن للاستعمال دون اتصال بعد أول تحميل).', 'Bibliothèque PowerPoint non chargée — vérifie ta connexion puis réessaie (elle sera mise en cache hors-ligne).', 'PowerPoint library not loaded yet — check your connection and retry (it will be cached for offline use).'), 'err');
+      return false;
+    }
+    try {
+      var pptx = new window.PptxGenJS();
+      pptx.defineLayout({ name: 'RAF16x9', width: 13.333, height: 7.5 });
+      pptx.layout = 'RAF16x9';
+      var rtl = lang() === 'ar';
+      try { pptx.rtlMode = rtl; } catch (e) {}
+      try { pptx.theme = { headFontFace: 'Cairo', bodyFontFace: 'Cairo' }; } catch (e) {}
+      var align = rtl ? 'right' : 'left';
+      deck.slides.forEach(function (s) {
+        var sl = pptx.addSlide();
+        sl.background = { color: '0B0F19' };
+        sl.addText(s.title || '', { x: 0.6, y: 0.35, w: 12.1, h: 1.0, fontSize: 36, bold: true, color: 'FACC15', fontFace: 'Cairo', align: align, rtlMode: rtl, valign: 'top' });
+        var y = 1.5;
+        if (s.subtitle) {
+          sl.addText(s.subtitle, { x: 0.6, y: y, w: 12.1, h: 0.6, fontSize: 20, color: 'E2E8F0', fontFace: 'Cairo', align: align, rtlMode: rtl });
+          y += 0.8;
+        }
+        if (s.type === 'table' && s.table) {
+          var rows = [(s.table.headers || []).map(function (h) { return { text: String(h), options: { bold: true, fill: { color: '6366F1' }, color: 'FFFFFF' } }; })]
+            .concat((s.table.rows || []).map(function (r) {
+              return r.map(function (c) { return { text: String(c), options: { color: 'F8FAFC' } }; });
+            }));
+          sl.addTable(rows, { x: 0.6, y: y, w: 12.1, h: 4.6, fontSize: 16, fontFace: 'Cairo', border: { pt: 1, color: '475569' }, fill: { color: '1E293B' }, align: 'center', valign: 'middle', rtlMode: rtl });
+        } else if (s.type === 'chart' && s.chart) {
+          var data = parseChartData(s.chart.data || '');
+          if (data.length) {
+            var ctype = s.chart.kind === 'pie' ? pptx.charts.PIE : (s.chart.kind === 'line' ? pptx.charts.LINE : pptx.charts.BAR);
+            sl.addChart(ctype,
+              [{ name: s.title || 'data', labels: data.map(function (d) { return d.label; }), values: data.map(function (d) { return d.value; }) }],
+              { x: 0.9, y: y, w: 11.5, h: 4.7, chartColors: PALETTE.map(function (c) { return c.replace('#', ''); }), showValue: true, showLegend: s.chart.kind === 'pie', legendPos: 'b', catAxisLabelFontSize: 13, valAxisLabelFontSize: 11, rtlMode: rtl });
+          }
+          if (s.body) sl.addText(s.body, { x: 0.6, y: y + 4.75, w: 12.1, h: 0.8, fontSize: 15, color: 'E2E8F0', fontFace: 'Cairo', align: align, rtlMode: rtl });
+        } else {
+          var lines = String(s.body || '').split('\n').filter(function (l) { return l.trim() !== ''; });
+          if (lines.length) {
+            var runs = lines.map(function (l) {
+              return { text: l.trim().replace(/^[-•*]\s*/, ''), options: { bullet: true, breakLine: true, fontSize: 21, color: 'FFFFFF', fontFace: 'Cairo', rtlMode: rtl } };
+            });
+            sl.addText(runs, { x: 0.7, y: y, w: 11.9, h: 5.1, align: align, valign: 'top', lineSpacing: 36 });
+          }
+        }
+        if (s.notes && sl.addNotes) { try { sl.addNotes(String(s.notes)); } catch (e) {} }
+      });
+      var fname = (deck.name || 'presentation').replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 60) || 'presentation';
+      pptx.writeFile({ fileName: fname + '.pptx' });
+      toast(tr('تم تصدير ملف PowerPoint ✓', 'Fichier PowerPoint exporté ✓', 'PowerPoint file exported ✓'), 'ok');
+      return true;
+    } catch (err) {
+      toast(tr('تعذّر إنشاء ملف PowerPoint: ', 'Échec de l’export PowerPoint : ', 'PowerPoint export failed: ') + err.message, 'err');
+      return false;
+    }
+  }
+
+  // Word-compatible .doc (HTML-based) for official letters.
+  function downloadDoc(baseName, title, text) {
+    var dir = lang() === 'ar' ? 'rtl' : 'ltr';
+    var parts = String(text || '').split('\n').map(function (l, idx) {
+      var t = esc(l.trim());
+      if (!t) return '<p>&nbsp;</p>';
+      if (idx === 0) return '<h2>' + t + '</h2>';
+      return '<p>' + t + '</p>';
+    });
+    var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' +
+      esc(title) + '</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->' +
+      '<style>body{font-family:"Cairo","Traditional Arabic",Arial,sans-serif;font-size:12pt;line-height:1.8}h2{text-align:center}p{text-align:' +
+      (dir === 'rtl' ? 'right' : 'left') + '}</style></head><body dir="' + dir + '">' + parts.join('') + '</body></html>';
+    download(baseName + '.doc', html, 'application/msword');
+    toast(tr('تم تحميل ملف Word ✓', 'Fichier Word téléchargé ✓', 'Word file downloaded ✓'), 'ok');
   }
 
   /* ─────────────────── Branch 7: Marketplace ─────────────────────────── */
@@ -1929,13 +2280,89 @@
       { id: uid('l'), title: tr('ملخصات LMD — السنة الثانية', 'Résumés LMD — 2e année', 'LMD summaries — Year 2'), cat: 'books', price: 0, cond: tr('رقمية PDF', 'PDF numérique', 'Digital PDF'), contact: 'drive@sba.dz', desc: tr('مجموعة ملخصات مجانية للطلبة.', 'Pack de résumés gratuit pour étudiants.', 'Free summary pack for students.') },
     ];
   }
+  var SEED_MARKET = [
+    { id: 'm_lmd', title: 'ملخص شامل: حساب المعدل والتعويض في LMD', author: 'منصة رفيق الطالب', price: 200, body: 'ملخص مركز لقواعد حساب معدل المقياس والوحدة والسداسي، وشروط التعويض والأرصدة، مع أمثلة محلولة خطوة بخطوة.', mine: false },
+    { id: 'm_cv', title: 'دليل إعداد السيرة الذاتية وطلب التربص', author: 'منصة رفيق الطالب', price: 150, body: 'نماذج منظمة لكتابة السيرة الذاتية ورسالة طلب التربص وكيفية التحضير للمقابلة مع المؤسسات الاقتصادية.', mine: false },
+    { id: 'm_stat', title: 'مدخل إلى التحليل الإحصائي (SPSS / R / Excel)', author: 'منصة رفيق الطالب', price: 300, body: 'شرح مبسط للإحصاء الوصفي، الارتباط، اختبار T، وكيفية تفسير مخرجات SPSS في مذكرة التخرج.', mine: false },
+  ];
+
   function renderMarket() {
     var root = $('#marketRoot');
     if (!root) return;
     if (!state.listings) { state.listings = seedListings(); saveState(); }
+    var me = (state.profile && state.profile.name) || tr('طالب', 'Étudiant', 'Student');
+    var dz = tr('دج', 'DA', 'DZD');
+    var walletHtml =
+      '<div class="card"><div class="row gap" style="justify-content:space-between;align-items:flex-start">' +
+      '<div><h3 style="margin:0">' + esc(tr('محفظتي الرقمية', 'Mon portefeuille', 'My wallet')) + '</h3>' +
+      '<div style="font-size:1.6rem;font-weight:900;color:var(--coral,#fb7185)">' + (state.wallet || 0) + ' ' + esc(dz) + '</div></div>' +
+      '<div style="text-align:end"><div class="dim small">' + esc(tr('أرباح المؤلف (80%)', 'Gains auteur (80%)', 'Author earnings (80%)')) + '</div>' +
+      '<div style="font-weight:800;color:var(--ok,#34d399)">' + (state.earnings || 0) + ' ' + esc(dz) + '</div>' +
+      '<div class="dim small">' + esc(tr('أرباح المنصة (20%)', 'Gains plateforme (20%)', 'Platform revenue (20%)')) + '</div>' +
+      '<div style="font-weight:700">' + (state.platformRevenue || 0) + ' ' + esc(dz) + '</div></div></div>' +
+      '<div class="row gap mt">' + [500, 1000, 2000].map(function (amt) {
+        return '<button type="button" class="btn btn-glass" data-topup="' + amt + '">+' + amt + '</button>';
+      }).join('') + '</div>' +
+      ((state.earnings || 0) > 0 ? '<button type="button" class="btn btn-primary mt" id="mkMoveEarnings" style="width:100%">' + esc(tr('تحويل الأرباح إلى المحفظة', 'Transférer les gains', 'Move earnings to wallet')) + '</button>' : '') +
+      '</div>';
+    var allMarket = SEED_MARKET.concat(state.userMarket || []);
+    var shopHtml = '<div class="card"><h3>' + esc(tr('ملخصات مدفوعة — 80% للمؤلف / 20% للمنصة • وثائق ONDA', 'Résumés payants — 80% auteur / 20% plateforme • documents ONDA', 'Paid summaries — 80% author / 20% platform • ONDA documents')) + '</h3><div class="grid3 mt">' +
+      allMarket.map(function (item) {
+        var owned = (state.purchased || []).indexOf(item.id) >= 0;
+        return '<div class="card" style="margin:0"><strong>' + esc(item.title) + '</strong>' +
+          '<div class="dim small">' + esc(item.author) + ' • ' + item.price + ' ' + esc(dz) + '</div>' +
+          '<p class="dim small">' + esc(item.body || '') + '</p>' +
+          '<div class="row gap mt">' +
+          (owned
+            ? '<span class="pill ok">✓ ' + esc(tr('تم الشراء', 'Acheté', 'Purchased')) + '</span>'
+            : '<button type="button" class="btn btn-primary" data-mkbuy="' + item.id + '">' + esc(tr('شراء', 'Acheter', 'Buy')) + '</button>') +
+          '<button type="button" class="btn btn-glass" data-mkonda="' + item.id + '">' + esc(tr('طباعة ONDA', 'Imprimer ONDA', 'Print ONDA')) + '</button>' +
+          (item.mine ? '<button type="button" class="btn btn-danger" data-mksumdel="' + item.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button>' : '') +
+          '</div></div>';
+      }).join('') + '</div>' +
+      '<h4 class="mt">' + esc(tr('نشر ملخص للبيع', 'Publier un résumé', 'Publish a summary for sale')) + '</h4>' +
+      '<div class="form-grid">' +
+      '<label><span>' + esc(tr('العنوان', 'Titre', 'Title')) + '</span><input id="mkSumTitle" class="glass-input"></label>' +
+      '<label><span>' + esc(tr('السعر (دج)', 'Prix (DA)', 'Price (DZD)')) + '</span><input id="mkSumPrice" type="number" min="1" class="glass-input" value="100"></label>' +
+      '<label><span>' + esc(tr('الوصف/المحتوى', 'Description/contenu', 'Description/content')) + '</span><input id="mkSumBody" class="glass-input"></label>' +
+      '</div><button type="button" class="btn btn-primary mt" id="mkPublishSum">' + esc(tr('نشر', 'Publier', 'Publish')) + '</button></div>';
+    var gigCats = [tr('تصميم العروض', 'Design', 'Slide design'), tr('تحويل المحاضرات', 'Transcription', 'Lecture transcription'), tr('تحليل SPSS', 'SPSS', 'SPSS analysis'), tr('برمجة', 'Coding', 'Programming')];
+    var gigsHtml = '<div class="card"><h3>' + esc(tr('سوق الخدمات المصغرة — escrow', 'Micro-gigs — escrow', 'Micro-gigs — escrow')) + '</h3>' +
+      '<div class="form-grid">' +
+      '<label><span>' + esc(tr('عنوان الخدمة', 'Titre du service', 'Gig title')) + '</span><input id="mkGigTitle" class="glass-input"></label>' +
+      '<label><span>' + esc(tr('الصنف', 'Catégorie', 'Category')) + '</span><select id="mkGigCat" class="glass-input">' + gigCats.map(function (c, i) { return '<option value="' + i + '">' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<label><span>' + esc(tr('السعر دج', 'Prix', 'Price')) + '</span><input id="mkGigPrice" type="number" min="1" class="glass-input" value="500"></label>' +
+      '</div><button type="button" class="btn btn-primary mt" id="mkGigPublish">' + esc(tr('نشر خدمة مصغرة', 'Publier une micro-service', 'Publish a micro-gig')) + '</button>' +
+      '<div class="grid3 mt">' + ((state.microGigs || []).map(function (gig) {
+        var mine = gig.author === me;
+        return '<div class="card" style="margin:0"><strong>' + esc(gig.title) + '</strong>' +
+          '<div class="dim small">' + esc(gig.author) + ' • ' + esc(gig.category) + '</div>' +
+          '<span class="pill">' + gig.price + ' ' + esc(dz) + '</span>' +
+          '<div class="row gap mt">' +
+          (!mine ? '<button type="button" class="btn btn-primary" data-mkgigbook="' + gig.id + '">' + esc(tr('حجز + دفع (escrow)', 'Réserver (escrow)', 'Book + pay (escrow)')) + '</button>' : '') +
+          (mine ? '<button type="button" class="btn btn-danger" data-mkgigdel="' + gig.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button>' : '') +
+          '</div></div>';
+      }).join('') || '<p class="dim">' + esc(tr('لا توجد خدمات بعد — انشر خدمتك أو استعرض خدمات الزملاء.', 'Aucun service pour le moment.', 'No services yet — publish yours.')) + '</p>') +
+      '</div></div>';
+    var escrowHtml = (state.escrowOrders || []).length ?
+      '<div class="card"><h3>' + esc(tr('طلبات الأمين (escrow)', 'Commandes en escrow', 'Escrow orders')) + '</h3>' +
+      state.escrowOrders.map(function (o) {
+        var authorIsMe = o.author === me;
+        var share = Math.floor(o.price * 80 / 100), pshare = Math.floor(o.price * 20 / 100);
+        return '<div class="card" style="margin:0 0 10px"><div class="row gap" style="justify-content:space-between">' +
+          '<div><strong>' + esc(o.title) + '</strong><div class="dim small">' + esc(o.buyer) + ' ← ' + esc(o.author) + ' • ' + o.price + ' ' + esc(dz) + '</div></div>' +
+          '<span class="pill ' + (o.status === 'held' ? '' : 'ok') + '">' + (o.status === 'held' ? '🔒 ' + esc(tr('محتجز', 'Escrow', 'held')) : '✅ ' + esc(tr('مُطلَق', 'Libéré', 'released'))) + '</span></div>' +
+          (o.status === 'held' && authorIsMe
+            ? '<button type="button" class="btn btn-primary mt" data-mkescrowrel="' + o.id + '">' + esc(tr('تأكيد الاستلام → إطلاق', 'Confirmer → libérer', 'Confirm receipt → release')) + '</button>'
+            : o.status === 'released'
+              ? '<p class="dim small mt">' + esc(tr('المؤلف +' + share + ' • المنصة +' + pshare, 'Auteur +' + share + ' • Plateforme +' + pshare, 'Author +' + share + ' • Platform +' + pshare)) + '</p>'
+              : '<p class="dim small mt">' + esc(tr('ينتظر المؤلف تأكيد استلام الخدمة.', 'En attente de confirmation.', 'Awaiting the author’s confirmation.')) + '</p>') +
+          '</div>';
+      }).join('') + '</div>' : '';
     root.innerHTML =
       '<div class="page-head"><h1>' + esc(tr('سوق الطلبة', 'Marché étudiant', 'Student marketplace')) + '</h1>' +
-      '<p>' + esc(tr('تبادل الكتب والمراجع والأدوات بين الطلبة — إعلاناتك محفوظة على جهازك ويمكن تعديلها أو حذفها.', 'Échange de livres, références et outils entre étudiants — annonces stockées localement, modifiables et supprimables.', 'Exchange books, references and tools between students — listings are stored locally and fully editable.')) + '</p></div>' +
+      '<p>' + esc(tr('محفظة رقمية، ملخصات مدفوعة (80% للمؤلف / 20% للمنصة)، خدمات مصغرة بحجز أمين (escrow)، وتبادل أدوات بين الطلبة.', 'Portefeuille numérique, résumés payants (80% auteur / 20% plateforme), micro-services avec escrow et échange d’outils.', 'Digital wallet, paid summaries (80% author / 20% platform), micro-gigs with escrow and student gear exchange.')) + '</p></div>' +
+      walletHtml + shopHtml + gigsHtml + escrowHtml +
       '<div class="card"><h3>' + esc(mktEditing ? tr('تعديل إعلان', 'Modifier l’annonce', 'Edit listing') : tr('إضافة إعلان جديد', 'Nouvelle annonce', 'New listing')) + '</h3>' +
       '<div class="form-grid">' +
       '<label><span>' + esc(tr('العنوان', 'Titre', 'Title')) + '</span><input id="mkTitle" class="glass-input"></label>' +
@@ -2016,6 +2443,101 @@
     });
     var cancel = $('#mkCancel');
     if (cancel) cancel.addEventListener('click', function () { mktEditing = null; renderMarket(); });
+
+    // wallet / paid summaries / micro-gigs / escrow (Android Branch 7 economy)
+    $$('#marketRoot [data-topup]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.wallet = (state.wallet || 0) + (+b.getAttribute('data-topup') || 0);
+        saveState(); renderMarket();
+      });
+    });
+    var moveBtn = $('#mkMoveEarnings');
+    if (moveBtn) moveBtn.addEventListener('click', function () {
+      state.wallet = (state.wallet || 0) + (state.earnings || 0);
+      state.earnings = 0;
+      saveState(); renderMarket();
+      toast(tr('تم تحويل الأرباح إلى المحفظة ✓', 'Gains transférés ✓', 'Earnings moved to wallet ✓'), 'ok');
+    });
+    $$('#marketRoot [data-mkbuy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var item = SEED_MARKET.concat(state.userMarket || []).find(function (x) { return x.id === b.getAttribute('data-mkbuy'); });
+        if (!item) return;
+        if ((state.wallet || 0) < item.price) { toast(tr('الرصيد غير كافٍ — اشحن محفظتك', 'Solde insuffisant — recharge ton portefeuille', 'Insufficient balance — top up your wallet'), 'err'); return; }
+        var authorShare = item.mine ? Math.floor(item.price * 80 / 100) : 0;
+        var platformShare = Math.floor(item.price * 20 / 100);
+        state.wallet -= item.price;
+        state.purchased = state.purchased || [];
+        if (state.purchased.indexOf(item.id) < 0) state.purchased.push(item.id);
+        state.earnings = (state.earnings || 0) + authorShare;
+        state.platformRevenue = (state.platformRevenue || 0) + platformShare;
+        saveState(); renderMarket();
+        toast(tr('تم الشراء ✓', 'Achat réussi ✓', 'Purchased ✓'), 'ok');
+      });
+    });
+    $$('#marketRoot [data-mkonda]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var item = SEED_MARKET.concat(state.userMarket || []).find(function (x) { return x.id === b.getAttribute('data-mkonda'); });
+        if (!item) return;
+        printHTML(letterDoc(tr('وثيقة ختم ONDA', 'Document tamponné ONDA', 'ONDA-stamped document'),
+          '<p><strong>' + esc(item.title) + '</strong></p><p>' + esc(item.body || '') + '</p>' +
+          '<p class="dim">' + esc(item.author) + ' • ' + item.price + ' ' + esc(tr('دج', 'DA', 'DZD')) + '</p>'));
+      });
+    });
+    $$('#marketRoot [data-mksumdel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.userMarket = (state.userMarket || []).filter(function (x) { return x.id !== b.getAttribute('data-mksumdel'); });
+        saveState(); renderMarket();
+      });
+    });
+    var pubSum = $('#mkPublishSum');
+    if (pubSum) pubSum.addEventListener('click', function () {
+      var t = $('#mkSumTitle').value.trim();
+      var pr = Math.round(num($('#mkSumPrice').value, 0));
+      if (!t || pr <= 0) { toast(tr('العنوان والسعر مطلوبان', 'Titre et prix requis', 'Title and price required'), 'err'); return; }
+      state.userMarket = state.userMarket || [];
+      state.userMarket.push({ id: uid('mk'), title: t, author: me, price: pr, body: $('#mkSumBody').value.trim(), mine: true });
+      saveState(); renderMarket();
+      toast(tr('تم نشر الملخص ✓', 'Résumé publié ✓', 'Summary published ✓'), 'ok');
+    });
+    var pubGig = $('#mkGigPublish');
+    if (pubGig) pubGig.addEventListener('click', function () {
+      var t = $('#mkGigTitle').value.trim();
+      var pr = Math.round(num($('#mkGigPrice').value, 0));
+      if (!t || pr <= 0) { toast(tr('عنوان الخدمة والسعر مطلوبان', 'Titre et prix requis', 'Gig title and price required'), 'err'); return; }
+      state.microGigs = state.microGigs || [];
+      state.microGigs.push({ id: uid('gig'), title: t, category: gigCats[+$('#mkGigCat').value || 0], price: pr, author: me });
+      saveState(); renderMarket();
+      toast(tr('تم نشر الخدمة ✓', 'Service publié ✓', 'Gig published ✓'), 'ok');
+    });
+    $$('#marketRoot [data-mkgigbook]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var gig = (state.microGigs || []).find(function (x) { return x.id === b.getAttribute('data-mkgigbook'); });
+        if (!gig) return;
+        if ((state.wallet || 0) < gig.price) { toast(tr('الرصيد غير كافٍ — اشحن محفظتك', 'Solde insuffisant — recharge ton portefeuille', 'Insufficient balance — top up your wallet'), 'err'); return; }
+        state.wallet -= gig.price;
+        state.escrowOrders = state.escrowOrders || [];
+        state.escrowOrders.push({ id: uid('ord'), title: gig.title, category: gig.category, price: gig.price, buyer: me, author: gig.author, status: 'held', date: new Date().toISOString().slice(0, 10) });
+        saveState(); renderMarket();
+        toast(tr('🔒 تم الحجز عبر الأمين', '🔒 Réservé en escrow', '🔒 Booked via escrow'), 'ok');
+      });
+    });
+    $$('#marketRoot [data-mkgigdel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.microGigs = (state.microGigs || []).filter(function (x) { return x.id !== b.getAttribute('data-mkgigdel'); });
+        saveState(); renderMarket();
+      });
+    });
+    $$('#marketRoot [data-mkescrowrel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = (state.escrowOrders || []).find(function (x) { return x.id === b.getAttribute('data-mkescrowrel'); });
+        if (!o) return;
+        o.status = 'released';
+        state.earnings = (state.earnings || 0) + Math.floor(o.price * 80 / 100);
+        state.platformRevenue = (state.platformRevenue || 0) + Math.floor(o.price * 20 / 100);
+        saveState(); renderMarket();
+        toast(tr('تم إطلاق الدفعة ✓', 'Paiement libéré ✓', 'Payment released ✓'), 'ok');
+      });
+    });
   }
 
   /* ─────────────────── Branch 8: Logistics & Admin ───────────────────── */
@@ -2055,7 +2577,9 @@
       '</div>' +
       '<div class="row gap"><button type="button" class="btn btn-primary" id="lgGen">' + esc(tr('إنشاء الرسالة', 'Générer', 'Generate')) + '</button>' +
       '<button type="button" class="btn btn-glass" id="lgCopy" disabled>' + esc(tr('نسخ', 'Copier', 'Copy')) + '</button>' +
-      '<button type="button" class="btn btn-glass" id="lgPrint" disabled>' + esc(tr('طباعة A4', 'Imprimer A4', 'Print A4')) + '</button></div>' +
+      '<button type="button" class="btn btn-glass" id="lgPrint" disabled>' + esc(tr('طباعة A4', 'Imprimer A4', 'Print A4')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="lgDoc" disabled>' + esc(tr('تصدير Word (.doc)', 'Exporter Word (.doc)', 'Export Word (.doc)')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="lgShare" disabled>' + esc(tr('مشاركة', 'Partager', 'Share')) + '</button></div>' +
       '<pre class="output mt" id="lgOut" hidden></pre></div>' +
 
       '<div class="grid2" style="align-items:start">' +
@@ -2102,10 +2626,19 @@
       out.textContent = logLetterLast; out.hidden = false;
       $('#lgCopy').disabled = false;
       $('#lgPrint').disabled = false;
+      $('#lgDoc').disabled = false;
+      $('#lgShare').disabled = false;
       // remember profile specialty convenience
       if (f.to) { /* noop */ }
     });
     $('#lgCopy').addEventListener('click', function () { if (logLetterLast) copyText(logLetterLast); });
+    $('#lgDoc').addEventListener('click', function () {
+      if (!logLetterLast) return;
+      downloadDoc('admin-letter', tr('رسالة إدارية', 'Lettre administrative', 'Administrative letter'), logLetterLast);
+    });
+    $('#lgShare').addEventListener('click', function () {
+      if (logLetterLast) shareText(tr('رسالة إدارية', 'Lettre administrative', 'Administrative letter'), logLetterLast);
+    });
     $('#lgPrint').addEventListener('click', function () {
       if (!logLetterLast) return;
       printHTML(letterDoc(tr('رسالة إدارية', 'Lettre administrative', 'Administrative letter'),
@@ -2297,6 +2830,13 @@
       checklist1275: state.checklist1275,
       roadmap: state.roadmap,
       cert: state.cert,
+      wallet: state.wallet || 0,
+      earnings: state.earnings || 0,
+      platformRevenue: state.platformRevenue || 0,
+      purchased: state.purchased || [],
+      userMarket: state.userMarket || [],
+      microGigs: state.microGigs || [],
+      escrowOrders: state.escrowOrders || [],
     };
   }
   function applyBackup(obj) {
@@ -2314,6 +2854,13 @@
     if (state.decks.length && !state.decks.find(function (d) { return d.id === state.activeDeckId; })) {
       state.activeDeckId = state.decks[0].id;
     }
+    if (typeof obj.wallet === 'number') state.wallet = obj.wallet;
+    if (typeof obj.earnings === 'number') state.earnings = obj.earnings;
+    if (typeof obj.platformRevenue === 'number') state.platformRevenue = obj.platformRevenue;
+    if (Array.isArray(obj.purchased)) state.purchased = obj.purchased;
+    if (Array.isArray(obj.userMarket)) state.userMarket = obj.userMarket;
+    if (Array.isArray(obj.microGigs)) state.microGigs = obj.microGigs;
+    if (Array.isArray(obj.escrowOrders)) state.escrowOrders = obj.escrowOrders;
     saveState();
   }
   function importBackupFile(file, done) {
@@ -2337,12 +2884,12 @@
   function guideHtml() {
     var rows = [
       [tr('الرئيسية وحاسبة المعدل', 'Accueil & moyenne', 'Home & GPA'), tr('وصول سريع لكل الأقسام، وحاسبة LMD للسداسيين مع الاستدراك والديون والأرصدة.', 'Accès rapide et calculateur LMD S1/S2 avec rattrapage, dettes et crédits.', 'Quick access hub + LMD calculator for both semesters with resits, debts and credits.')],
-      [tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'), tr('7 أدوات: أفكار، جدوى، براءة INAPI، منافسون، MVP، TRL وملخص مستثمر — أوفلاين أو بالذكاء الاصطناعي، مع تحويل لأي نتيجة إلى عرض.', '7 outils : idées, faisabilité, brevet INAPI, concurrents, MVP, TRL et résumé investisseur.', '7 tools: ideas, feasibility, INAPI patent, competitors, MVP, TRL, investor pitch — offline or AI, convertible to decks.')],
+      [tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'), tr('7 أدوات أندرويد الأصلية: صائد المشكلات، TRIZ/SCAMPER، ماذا لو، استوديو النمذجة (معمارية+BOM+كود)، غرفة الفريق، مختبر المحاكاة وبراءة INAPI — أوفلاين أو بالذكاء الاصطناعي، مع تحويل لأي نتيجة إلى عرض.', '7 outils Android d’origine : chasseur de problèmes, TRIZ/SCAMPER, Et si, studio de prototypage (architecture+BOM+code), agents, simulation et brevet INAPI.', '7 original Android tools: Problem Hunter, TRIZ/SCAMPER, What-If, Prototyping Studio (architecture+BOM+code), Agent Room, Simulation Lab & INAPI patent — offline or AI, convertible to decks.')],
       [tr('الأكاديميا', 'Université', 'Academia'), tr('تلخيص محاضرة، بطاقات تعليمية، MCQ تفاعلي، مخطط مراجعة، وتنسيق APA/Chicago/IEEE.', 'Résumé de cours, flashcards, QCM, plan de révision, références APA/Chicago/IEEE.', 'Lecture summary, flashcards, interactive MCQ, revision planner, APA/Chicago/IEEE references.')],
       [tr('التربصات والكفاءة', 'Stages & compétences', 'Internships & skills'), tr('اختبار كفاءة بتخصص حر تكتبه أنت (AI أو بنك تشخيصي أوفلاين) مع شهادة نتيجة، ورسائل تربص/تحفيز A4.', 'Test sur ta spécialité libre (IA ou banque hors-ligne) avec certificat, lettres A4.', 'Competence test on your own typed major (AI or offline bank) with certificate, A4 letters.')],
       [tr('مذكرة 1275', 'Mémoire 1275', 'Thesis 1275'), tr('لوحة BMC تفاعلية من 9 كتل، قائمة تحقق المرسوم، مدقق مشكلة/فرضية، ومحاكي لجنة مناقشة بمؤقت.', 'Canvas BMC interactif, checklist du décret, validateur et jury simulé avec chrono.', 'Interactive 9-block BMC, decree checklist, validator and timed mock jury.')],
       [tr('مُعرِض', 'Présentateur', 'Presenter'), tr('شرائح نصية/جداول/رسوم SVG، إعادة ترتيب، عرض كامل الشاشة مع A−/A+، تحميل HTML مستقل وطباعة PDF.', 'Diapos texte/tableau/graphique, plein écran avec zoom, HTML autonome, impression PDF.', 'Text/table/chart slides, reorder, fullscreen with zoom, standalone HTML, PDF print.')],
-      [tr('سوق الطلبة', 'Marché étudiant', 'Student market'), tr('إعلانات كتب ومراجع وأدوات: بحث، تصفية، إضافة وتعديل وحذف — كلها محفوظة محلياً.', 'Annonces livres/outils : recherche, filtres, ajout/édition/suppression, tout en local.', 'Book/tool listings: search, filter, add/edit/delete — all stored locally.')],
+      [tr('سوق الطلبة', 'Marché étudiant', 'Student market'), tr('محفظة رقمية، ملخصات مدفوعة 80/20 مع وثائق ONDA، خدمات مصغرة بحجز أمين (escrow)، وإعلانات كتب وأدوات — كلها محفوظة محلياً.', 'Portefeuille, résumés payants 80/20 avec documents ONDA, micro-services en escrow et annonces d’outils — tout en local.', 'Digital wallet, paid 80/20 summaries with ONDA documents, escrow micro-gigs and tool listings — all stored locally.')],
       [tr('اللوجستية', 'Logistique', 'Logistics'), tr('رسائل إدارية رسمية (5 أنواع)، خارطة 5 خطوات، وحاسبة أهلية الإيواء/النقل/المنحة.', 'Lettres officielles (5 types), feuille de route 5 étapes, calculateur d’éligibilité.', 'Official letters (5 types), 5-step roadmap, housing/transport/grant eligibility.')],
       [tr('الذكاء الاصطناعي (8 خوادم)', 'IA (8 serveurs)', 'AI (8 servers)'), tr('مفتاح شخصي واحد مع كشف تلقائي بالبادئة وزر اختبار حي. جرّب البروكسي السحابي functions/api/chat.js على Cloudflare Pages لتجاوز قيود CORS، أو استعمل الاتصال المباشر على الاستضافات الثابتة.', 'Une clé personnelle, détection par préfixe, test en direct. Déploie le proxy functions/api/chat.js sur Cloudflare Pages contre le CORS, ou le direct sur hébergeurs statiques.', 'One personal key with prefix auto-detect and live test. Deploy the Cloudflare proxy functions/api/chat.js to bypass CORS, or use direct calls on static hosts.')],
     ];
@@ -2361,6 +2908,7 @@
     renderThesis();
     renderPresenter();
     renderLogistics();
+    injectMics();
     // market renders lazily on route entry (seeds samples); render if visible
     if (currentRoute() === 'market') renderMarket();
     route();
@@ -2376,10 +2924,386 @@
   }
 
   /* ─────────────────── boot ──────────────────────────────────────────── */
+  /* ── Flagship CP4: sidebar, command palette, drag-drop, mobile APIs ────── */
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
+
+  function shareText(title, text) {
+    if (navigator.share) {
+      navigator.share({ title: title, text: text }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyText(text);
+      });
+    } else {
+      copyText(text);
+    }
+  }
+
+  /* wake lock (Presenter slideshow + Academia study) — fully feature-detected */
+  var wakeOn = false, wakeSentinel = null;
+  function acquireWake() {
+    if (!('wakeLock' in navigator) || wakeSentinel) return;
+    try {
+      navigator.wakeLock.request('screen').then(function (sent) {
+        wakeSentinel = sent;
+        sent.addEventListener('release', function () { wakeSentinel = null; });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function releaseWake() {
+    if (wakeSentinel) { try { wakeSentinel.release(); } catch (e) {} wakeSentinel = null; }
+  }
+  function setWakeOn(on) {
+    wakeOn = !!on;
+    if (wakeOn) acquireWake(); else releaseWake();
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && wakeOn) acquireWake();
+  });
+  document.addEventListener('fullscreenchange', function () {
+    if (document.fullscreenElement && wakeOn) acquireWake();
+  });
+
+  /* speech dictation (SpeechRecognition feature-detected; buttons only render when supported) */
+  function srCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  var activeRec = null, activeRecBtn = null;
+  function injectMicButtons(rootEl) {
+    if (!srCtor() || !rootEl) return;
+    rootEl.querySelectorAll('label').forEach(function (lab) {
+      if (lab.querySelector('.mic-btn')) return;
+      var field = lab.querySelector('textarea.glass-input, input.glass-input:not([type="number"])');
+      if (!field) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mic-btn btn btn-glass';
+      b.setAttribute('aria-label', tr('إملاء صوتي', 'Dictée vocale', 'Voice dictation'));
+      b.textContent = '🎤';
+      lab.appendChild(b);
+    });
+  }
+  function injectMics() {
+    ['inventorRoot', 'academiaRoot', 'internshipsRoot', 'logisticsRoot'].forEach(function (id) {
+      injectMicButtons(document.getElementById(id));
+    });
+  }
+  function toggleDictate(btn) {
+    var SR = srCtor();
+    if (!SR || !btn) return;
+    if (activeRec && activeRecBtn === btn) { try { activeRec.stop(); } catch (e) {} return; }
+    if (activeRec) { try { activeRec.stop(); } catch (e) {} }
+    var lab = btn.closest ? btn.closest('label') : btn.parentElement;
+    var target = lab ? lab.querySelector('textarea, input') : null;
+    if (!target) return;
+    var rec = new SR();
+    rec.lang = lang() === 'ar' ? 'ar-DZ' : (lang() === 'fr' ? 'fr-FR' : 'en-US');
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    activeRec = rec; activeRecBtn = btn;
+    btn.classList.add('recording');
+    rec.onresult = function (ev) {
+      var txt = '';
+      for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+      txt = txt.trim();
+      if (txt) {
+        target.value = ((target.value || '').replace(/\s+$/, '') + (target.value ? ' ' : '')) + txt;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+    function cleanup() {
+      btn.classList.remove('recording');
+      if (activeRec === rec) { activeRec = null; activeRecBtn = null; }
+    }
+    rec.onend = cleanup;
+    rec.onerror = cleanup;
+    try { rec.start(); } catch (e) { cleanup(); }
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.mic-btn') : null;
+    if (b) { e.preventDefault(); toggleDictate(b); }
+  });
+
+  /* command palette (Ctrl/⌘+K) + JSON backup (Ctrl/⌘+S) */
+  function exportBackupNow() {
+    var stamp = new Date().toISOString().slice(0, 10);
+    download('rafiq-backup-' + stamp + '.json', JSON.stringify(buildBackup(), null, 2), 'application/json');
+    toast(tr('تم تحميل النسخة الاحتياطية ✓', 'Sauvegarde téléchargée ✓', 'Backup downloaded ✓'), 'ok');
+  }
+  var PAL_BRANCHES = [
+    ['home', 'الرئيسية', 'Accueil', 'Home'],
+    ['inventor', 'مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'],
+    ['academia', 'الأكاديميا', 'Université', 'Academia'],
+    ['internships', 'التربصات والكفاءة', 'Stages & compétences', 'Internships & skills'],
+    ['thesis', 'مذكرة التخرج 1275', 'Mémoire 1275', 'Thesis 1275'],
+    ['presenter', 'مُعرِض', 'Présentateur', 'Presenter'],
+    ['market', 'سوق الطلبة', 'Marché étudiant', 'Student market'],
+    ['logistics', 'الخدمات اللوجستية', 'Logistique', 'Logistics'],
+  ];
+  function paletteItems() {
+    var items = [];
+    PAL_BRANCHES.forEach(function (b) {
+      var lbl = lang() === 'fr' ? b[2] : (lang() === 'en' ? b[3] : b[1]);
+      items.push({
+        label: lbl, hint: b[1] + ' · ' + b[2] + ' · ' + b[3],
+        run: (function (r) { return function () { location.hash = '#' + r; }; })(b[0]),
+      });
+    });
+    TOOLS.forEach(function (t) {
+      var tl = lang() === 'fr' ? t.fr : (lang() === 'en' ? t.en : t.ar);
+      items.push({
+        label: tl, hint: tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'),
+        run: function () {
+          location.hash = '#inventor';
+          setTimeout(function () {
+            var el = document.getElementById('tool-' + t.id);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 140);
+        },
+      });
+    });
+    items.push({ label: tr('تصدير نسخة احتياطية JSON', 'Exporter la sauvegarde JSON', 'Export JSON backup'), hint: 'Ctrl+S', run: exportBackupNow });
+    items.push({
+      label: tr('تبديل المظهر', 'Changer le thème', 'Toggle theme'), hint: '☀ / ☾',
+      run: function () { var b = $('#btnTheme'); if (b) b.click(); },
+    });
+    items.push({
+      label: tr('عرض جديد في المُعرِض', 'Nouvelle présentation', 'New deck in Presenter'), hint: '',
+      run: function () {
+        location.hash = '#presenter';
+        setTimeout(function () { var b = $('#deckNew'); if (b) b.click(); }, 120);
+      },
+    });
+    var deck = activeDeck();
+    if (deck) {
+      items.push({ label: tr('تصدير العرض HTML', 'Exporter le deck HTML', 'Export deck HTML'), hint: deck.name, run: function () { downloadDeckHtml(deck); } });
+      items.push({ label: tr('تصدير العرض PowerPoint (.pptx)', 'Exporter le deck PowerPoint (.pptx)', 'Export deck PowerPoint (.pptx)'), hint: deck.name, run: function () { exportDeckPptx(deck); } });
+    }
+    return items;
+  }
+  var palSel = 0, palFiltered = [];
+  function palEls() { return { ov: $('#paletteOverlay'), inp: $('#palInput'), list: $('#palList') }; }
+  function palOpen() {
+    var p = palEls();
+    if (!p.ov) return;
+    p.ov.hidden = false;
+    p.inp.placeholder = tr('ابحث عن قسم أو أداة أو تصدير…', 'Chercher une section, un outil, un export…', 'Search a branch, tool or export…');
+    p.inp.value = '';
+    palSel = 0;
+    palRender('');
+    setTimeout(function () { try { p.inp.focus(); p.inp.select(); } catch (e) {} }, 30);
+    buzz();
+  }
+  function palClose() { var p = palEls(); if (p.ov) p.ov.hidden = true; }
+  function palRender(q) {
+    var p = palEls();
+    if (!p.list) return;
+    q = (q || '').trim().toLowerCase();
+    palFiltered = paletteItems().filter(function (it) {
+      return !q || (it.label + ' ' + (it.hint || '')).toLowerCase().indexOf(q) >= 0;
+    });
+    if (palSel > palFiltered.length - 1) palSel = Math.max(0, palFiltered.length - 1);
+    p.list.innerHTML = palFiltered.length ? palFiltered.map(function (it, i) {
+      return '<button type="button" class="pal-item' + (i === palSel ? ' sel' : '') + '" data-pal="' + i + '"><span class="grow">' + esc(it.label) + '</span>' + (it.hint ? '<span class="dim small">' + esc(it.hint) + '</span>' : '') + '</button>';
+    }).join('') : '<p class="dim" style="padding:10px">' + esc(tr('لا نتائج', 'Aucun résultat', 'No results')) + '</p>';
+    $$('#palList [data-pal]').forEach(function (b) {
+      b.addEventListener('click', function () { palRun(+b.getAttribute('data-pal')); });
+    });
+  }
+  function palRun(i) {
+    var it = palFiltered[i];
+    palClose();
+    if (it) { buzz(); it.run(); }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    var k = String(e.key || '').toLowerCase();
+    if (k === 'k') {
+      e.preventDefault();
+      var p = palEls();
+      if (p.ov && !p.ov.hidden) palClose(); else palOpen();
+    } else if (k === 's') {
+      e.preventDefault();
+      exportBackupNow();
+    }
+  });
+
+  /* drag & drop import anywhere (.json backup / .txt / .md → deck) */
+  var dragDepth = 0;
+  function setDropVisible(v) {
+    var d = $('#dropOverlay');
+    if (!d) return;
+    if (v) {
+      var t = $('#dropText');
+      if (t) t.textContent = tr('أفلت هنا — ملف JSON لاستعادة النسخة الاحتياطية، أو ملف TXT/MD لإنشاء عرض من النص', 'Dépose ici — JSON pour restaurer la sauvegarde, ou TXT/MD pour créer une présentation', 'Drop here — JSON to restore a backup, or TXT/MD to create a deck from text');
+    }
+    d.hidden = !v;
+  }
+  function isFilesDrag(e) {
+    if (!e.dataTransfer || !e.dataTransfer.types) return false;
+    for (var i = 0; i < e.dataTransfer.types.length; i++) {
+      if (e.dataTransfer.types[i] === 'Files') return true;
+    }
+    return false;
+  }
+  window.addEventListener('dragenter', function (e) {
+    if (isFilesDrag(e)) { dragDepth++; setDropVisible(true); e.preventDefault(); }
+  });
+  window.addEventListener('dragover', function (e) {
+    if (isFilesDrag(e)) e.preventDefault();
+  });
+  window.addEventListener('dragleave', function () {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) setDropVisible(false);
+  });
+  window.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dragDepth = 0;
+    setDropVisible(false);
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    for (var i = 0; i < files.length; i++) handleDroppedFile(files[i]);
+  });
+  function handleDroppedFile(file) {
+    var name = file.name || '';
+    if (/\.json$/i.test(name)) { importBackupFile(file); return; }
+    if (/\.(txt|md)$/i.test(name)) {
+      var r = new FileReader();
+      r.onload = function () {
+        createDeckFromText(name.replace(/\.(txt|md)$/i, ''), String(r.result || ''));
+        if (currentRoute() === 'presenter') renderPresenter();
+        location.hash = '#presenter';
+        toast(tr('أُنشئ عرض من الملف النصي ✓', 'Présentation créée depuis le texte ✓', 'Deck created from text file ✓'), 'ok');
+      };
+      r.readAsText(file);
+      return;
+    }
+    toast(tr('نوع ملف غير مدعوم — استخدم JSON أو TXT أو MD', 'Type non pris en charge — JSON, TXT ou MD', 'Unsupported type — use JSON, TXT or MD'), 'err');
+  }
+
+  /* swipe navigation between branches (RTL-aware, form fields excluded) */
+  var swStart = null;
+  document.addEventListener('touchstart', function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('input,textarea,select,[contenteditable="true"],.overlay,.modal')) { swStart = null; return; }
+    var touch = e.touches && e.touches[0];
+    swStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!swStart) return;
+    var sx = swStart.x, sy = swStart.y;
+    swStart = null;
+    var touch = e.changedTouches && e.changedTouches[0];
+    if (!touch) return;
+    var dx = touch.clientX - sx, dy = touch.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    var idx = ROUTES.indexOf(currentRoute());
+    if (idx < 0) return;
+    var rtl = document.documentElement.getAttribute('dir') === 'rtl';
+    var forward = rtl ? dx < 0 : dx > 0;
+    var ni = forward ? idx + 1 : idx - 1;
+    if (ni < 0 || ni >= ROUTES.length) return;
+    location.hash = '#' + ROUTES[ni];
+  }, { passive: true });
+
+  /* collapsible Liquid Glass sidebar (desktop dock) */
+  function initSidebar() {
+    var saved = null;
+    try { saved = localStorage.getItem('rafiq_sb_collapsed'); } catch (e) {}
+    if (saved === '1') document.body.classList.add('sb-collapsed');
+    var lbl = $('#sbToggleLbl');
+    if (lbl) lbl.textContent = tr('طيّ القائمة', 'Réduire', 'Collapse menu');
+    var t = $('#sbToggle');
+    if (t) t.addEventListener('click', function () {
+      var c = document.body.classList.toggle('sb-collapsed');
+      try { localStorage.setItem('rafiq_sb_collapsed', c ? '1' : '0'); } catch (e) {}
+      setTimeout(moveLens, 380);
+      buzz();
+    });
+  }
+
+  /* install prompt (beforeinstallprompt + iOS Share→Add guide) */
+  var deferredInstall = null;
+  function isStandalone() {
+    try { if (window.matchMedia('(display-mode: standalone)').matches) return true; } catch (e) {}
+    return window.navigator.standalone === true;
+  }
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  }
+  function installDismissed() {
+    try { return localStorage.getItem('rafiq_install_dismissed') === '1'; } catch (e) { return false; }
+  }
+  function maybeShowInstall() {
+    var b = $('#installBanner');
+    if (!b) return;
+    if (isStandalone() || installDismissed()) { b.hidden = true; return; }
+    var txt = $('#ibText'), btn = $('#ibInstall');
+    if (deferredInstall) {
+      txt.textContent = tr('ثبّت رفيق الطالب على جهازك للعمل دون اتصال وبسرعة أكبر.', 'Installe Rafiq Al-Talib pour un accès hors-ligne plus rapide.', 'Install Rafiq Al-Talib for faster offline access.');
+      btn.textContent = tr('تثبيت', 'Installer', 'Install');
+      btn.hidden = false;
+      b.hidden = false;
+    } else if (isIOS()) {
+      txt.textContent = tr('لتثبيت التطبيق: اضغط زر المشاركة ⤴ ثم «إضافة إلى الشاشة الرئيسية».', 'Pour installer : bouton Partager ⤴ puis « Sur l’écran d’accueil ».', 'To install: tap Share ⤴ then “Add to Home Screen”.');
+      btn.hidden = true;
+      b.hidden = false;
+    } else {
+      b.hidden = true;
+    }
+  }
+  function initInstall() {
+    window.addEventListener('beforeinstallprompt', function (e) {
+      try { e.preventDefault(); } catch (err) {}
+      deferredInstall = e;
+      maybeShowInstall();
+    });
+    var ib = $('#ibInstall'), db = $('#ibDismiss');
+    if (ib) ib.addEventListener('click', function () {
+      if (!deferredInstall) return;
+      try { deferredInstall.prompt(); } catch (e) {}
+      deferredInstall.userChoice.then(function () {
+        deferredInstall = null;
+        var b = $('#installBanner');
+        if (b) b.hidden = true;
+      }).catch(function () {});
+    });
+    if (db) db.addEventListener('click', function () {
+      try { localStorage.setItem('rafiq_install_dismissed', '1'); } catch (e) {}
+      var b = $('#installBanner');
+      if (b) b.hidden = true;
+    });
+    maybeShowInstall();
+  }
+
+  function initFlagship() {
+    initSidebar();
+    initInstall();
+    var bp = $('#btnPalette');
+    if (bp) bp.addEventListener('click', function () { palOpen(); });
+    var p = palEls();
+    if (p.inp) {
+      p.inp.addEventListener('input', function () { palSel = 0; palRender(p.inp.value); });
+      p.inp.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!palFiltered.length) return;
+          palSel = e.key === 'ArrowDown' ? Math.min(palFiltered.length - 1, palSel + 1) : Math.max(0, palSel - 1);
+          palRender(p.inp.value);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          palRun(palSel);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          palClose();
+        }
+      });
+    }
+    if (p.ov) p.ov.addEventListener('click', function (e) { if (e.target === p.ov) palClose(); });
+  }
+
   function init() {
     loadState();
     applyTheme();
     applyI18n();
+    initFlagship();
 
     // service worker (relative path; harmless on non-secure contexts)
     if ('serviceWorker' in navigator) {
@@ -2390,7 +3314,7 @@
 
     // dock navigation
     $$('.dock-btn').forEach(function (b) {
-      b.addEventListener('click', function () { location.hash = '#' + b.getAttribute('data-route'); });
+      b.addEventListener('click', function () { var r = b.getAttribute('data-route'); if (r) location.hash = '#' + r; });
     });
     window.addEventListener('hashchange', route);
     window.addEventListener('resize', moveLens);
