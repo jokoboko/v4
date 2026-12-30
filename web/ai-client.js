@@ -205,7 +205,7 @@
       });
     } catch (e) {
       var hint = CORS_STRICT[provider.id]
-        ? ' — this provider may block direct browser calls (CORS). Deploy the Cloudflare proxy (functions/api/chat.js) or pick another server.'
+        ? ' — this provider may block direct browser calls (CORS). Deploy a proxy (Cloudflare functions/api/chat.js or Vercel web/api/chat.js) or pick another server.'
         : '';
       throw new Error('Network/CORS error contacting ' + provider.shortName + hint);
     }
