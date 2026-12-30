@@ -395,7 +395,7 @@ object EligibilityEngine {
 //  Text tools: summary, QCM, presentation builder, citations
 // ═════════════════════════════════════════════════════════════
 
-data class Qcm(val question: String, val options: List<String>, val answer: Int)
+data class Qcm(val question: String, val options: List<String>, val answer: Int, val explanation: String = "")
 
 object TextTools {
     private val stop = setOf(
@@ -450,7 +450,7 @@ object TextTools {
     fun buildSlides(title: String, author: String, text: String): List<Slide> {
         val slides = ArrayList<Slide>()
         val authorLine = if (author.isBlank()) "جامعة جيلالي ليابس - سيدي بلعباس" else "$author • جامعة جيلالي ليابس - سيدي بلعباس"
-        slides.add(Slide(0, title.ifBlank { "عرض تقديمي" }, listOf(authorLine), emptyList(), emptyList()))
+        slides.add(Slide(0, title.ifBlank { "عرض تقديمي" }, listOf(authorLine), emptyList(), emptyList(), coverStudent = author))
         val paragraphs = text.replace("\r", "").split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.length > 20 }
         val sents = sentences(text)
         if (sents.isEmpty()) return slides
@@ -830,31 +830,54 @@ private val PALETTE = listOf("#FFD60A", "#7688F8", "#EB8456", "#34D399", "#F8717
 private fun slideBodyHtml(s: Slide, index: Int): String {
     val sb = StringBuilder()
     val isCover = index == 0
+    val hasGraphic = s.graphicKind.isNotBlank()
+    if (isCover && s.coverBadge.isNotBlank()) {
+        sb.append("<div class=\"badge\">").append(Util.esc(s.coverBadge)).append("</div>")
+    }
     sb.append("<h1>").append(Util.esc(s.title)).append("</h1>")
+    if (isCover) {
+        if (s.subtitle.isNotBlank()) sb.append("<p class=\"sub\">").append(Util.esc(s.subtitle)).append("</p>")
+        val meta = listOf(
+            s.coverUniversity, s.coverFaculty, s.coverDepartment,
+            if (s.coverStudent.isNotBlank()) "الطالب: " + s.coverStudent else "",
+            if (s.coverSupervisor.isNotBlank()) "إشراف الأستاذ: " + s.coverSupervisor else "",
+            if (s.coverYear.isNotBlank()) "السنة الجامعية: " + s.coverYear else ""
+        ).filter { it.isNotBlank() }
+        if (meta.isNotEmpty()) {
+            sb.append("<div class=\"cover-meta\">")
+            meta.forEach { sb.append("<p>").append(Util.esc(it)).append("</p>") }
+            sb.append("</div>")
+        }
+    }
+    sb.append(imageHtml(s))
     when (s.style) {
         1 -> {
-            sb.append("<div class=\"grid\">")
-            s.bullets.forEach { sb.append("<div class=\"card\">").append(Util.esc(it)).append("</div>") }
-            sb.append("</div>")
+            if (hasGraphic) sb.append(graphicHtml(s)) else {
+                sb.append("<div class=\"grid\">")
+                s.bullets.forEach { sb.append("<div class=\"card\">").append(Util.esc(it)).append("</div>") }
+                sb.append("</div>")
+            }
         }
         2 -> {
             sb.append(tableHtml(s))
-            if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
+            if (hasGraphic) sb.append(graphicHtml(s)) else if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
         }
         3 -> {
             sb.append(barsHtml(s))
-            if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
+            if (hasGraphic) sb.append(graphicHtml(s)) else if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
         }
         4 -> {
             sb.append(tableHtml(s))
             sb.append(barsHtml(s))
+            if (hasGraphic) sb.append(graphicHtml(s))
         }
         5 -> {
             sb.append(pieHtml(s))
-            if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
+            if (hasGraphic) sb.append(graphicHtml(s)) else if (s.bullets.isNotEmpty()) sb.append(bulletsHtml(s))
         }
         else -> {
-            if (isCover) {
+            if (hasGraphic) sb.append(graphicHtml(s))
+            else if (isCover) {
                 s.bullets.forEach { sb.append("<p class=\"sub\">").append(Util.esc(it)).append("</p>") }
             } else sb.append(bulletsHtml(s))
         }
@@ -862,10 +885,63 @@ private fun slideBodyHtml(s: Slide, index: Int): String {
     return sb.toString()
 }
 
+/** Picked slide image (app-private file) embedded as a data URI so HTML, the WebView PDF print and offline sharing all render it. */
+private fun imageHtml(s: Slide): String {
+    val path = s.imageUri.trim()
+    if (path.isEmpty()) return ""
+    return try {
+        val f = java.io.File(path)
+        if (!f.isFile || f.length() == 0L || f.length() > 4_000_000L) return ""
+        val mime = if (path.lowercase().endsWith(".png")) "image/png" else "image/jpeg"
+        val b64 = java.util.Base64.getEncoder().encodeToString(f.readBytes())
+        "<img class=\"slide-img\" alt=\"\" src=\"data:" + mime + ";base64," + b64 + "\"/>"
+    } catch (e: Exception) {
+        ""
+    }
+}
+
+/** Built-in vector diagram kinds rendered from the slide bullets (HTML/PDF). */
+private fun graphicHtml(s: Slide): String {
+    val items = s.bullets.filter { it.isNotBlank() }
+    if (items.isEmpty()) return ""
+    return when (s.graphicKind) {
+        "compare" -> {
+            val half = (items.size + 1) / 2
+            "<div class=\"compare\">" +
+                "<div class=\"compare-col\">" + items.take(half).joinToString("") { "<div class=\"card\">" + Util.esc(it) + "</div>" } + "</div>" +
+                "<div class=\"compare-col\">" + items.drop(half).joinToString("") { "<div class=\"card\">" + Util.esc(it) + "</div>" } + "</div></div>"
+        }
+        "timeline" -> "<div class=\"timeline\">" + items.mapIndexed { i, t ->
+            "<div class=\"tl-item\"><span class=\"tl-dot\">" + (i + 1) + "</span><div>" + Util.esc(t) + "</div></div>"
+        }.joinToString("") + "</div>"
+        "icons" -> {
+            val glyphs = listOf("🎓", "📚", "🔬", "💡", "🏛️", "⭐")
+            "<div class=\"grid\">" + items.mapIndexed { i, t ->
+                "<div class=\"card icon-card\"><div class=\"icon-glyph\">" + glyphs[i % glyphs.size] + "</div><div>" + Util.esc(t) + "</div></div>"
+            }.joinToString("") + "</div>"
+        }
+        else -> "<div class=\"steps\">" + items.mapIndexed { i, t ->
+            "<div class=\"step\"><span class=\"step-n\">" + (i + 1) + "</span><div>" + Util.esc(t) + "</div>" +
+                (if (i < items.size - 1) "<span class=\"step-arrow\">←</span>" else "") + "</div>"
+        }.joinToString("") + "</div>"
+    }
+}
+
 private fun bulletsHtml(s: Slide): String =
     "<ul>" + s.bullets.joinToString("") { "<li>" + Util.esc(it) + "</li>" } + "</ul>"
 
 private fun tableHtml(s: Slide): String {
+    if (s.tableRows.isNotEmpty() || s.tableHeaders.isNotEmpty()) {
+        val cols = s.tableHeaders.size.coerceAtLeast(s.tableRows.maxOfOrNull { it.size } ?: 0)
+        if (cols == 0) return ""
+        val head = if (s.tableHeaders.isNotEmpty())
+            "<thead><tr>" + (0 until cols).joinToString("") { "<th>" + Util.esc(s.tableHeaders.getOrElse(it) { "" }) + "</th>" } + "</tr></thead>"
+        else ""
+        val body = s.tableRows.joinToString("") { row ->
+            "<tr>" + (0 until cols).joinToString("") { "<td>" + Util.esc(row.getOrElse(it) { "" }) + "</td>" } + "</tr>"
+        }
+        return "<table>" + head + "<tbody>" + body + "</tbody></table>"
+    }
     if (s.labels.isEmpty()) return ""
     return "<table>" + s.labels.indices.joinToString("") {
         "<tr><th>" + Util.esc(s.labels[it]) + "</th><td>" + Util.fmt(s.values.getOrElse(it) { 0.0 }) + "</td></tr>"
@@ -902,7 +978,12 @@ private fun pieHtml(s: Slide): String {
 
 fun buildExposeHtml(title: String, slides: List<Slide>, printMode: Boolean): String {
     val sections = slides.mapIndexed { i, s ->
-        "<section class=\"slide" + (if (i == 0 && !printMode) " active" else "") + (if (i == 0) " cover" else "") + "\">" +
+        val accentCss = if (Regex("^#[0-9A-Fa-f]{6}$").matches(s.accent)) s.accent else "#FFD60A"
+        val bgCss = when (s.theme) {
+            "dark" -> "#0B1220"; "split" -> "#101826"; "cards" -> "#151A2A"; else -> "#05070A"
+        }
+        "<section class=\"slide" + (if (i == 0 && !printMode) " active" else "") + (if (i == 0) " cover" else "") +
+            "\" style=\"border-top:10px solid " + accentCss + ";background:" + bgCss + "\">" +
             slideBodyHtml(s, i) + "<footer>" + (i + 1) + " / " + slides.size + " • " + Util.esc(title) + "</footer></section>"
     }.joinToString("\n")
     val css = """
@@ -931,6 +1012,21 @@ th { color:#FFD60A; }
 .lg { font-size:clamp(16px,2.4vw,26px); margin:8px 0; }
 .lg i { display:inline-block; width:18px; height:18px; border-radius:4px; margin-inline-end:10px; vertical-align:middle; }
 footer { position:absolute; bottom:2vh; inset-inline:7vw; font-size:14px; color:#FFD60A; opacity:.9; }
+.badge { font-size:64px; line-height:1.2; }
+.cover-meta { margin-top:2vh; font-size:clamp(18px,2.8vw,30px); }
+.cover-meta p { margin:.4em 0; }
+.slide-img { display:block; max-width:100%; max-height:38vh; object-fit:cover; border-radius:16px; border:2px solid #FFD60A; margin:2vh auto; }
+.steps { display:flex; flex-direction:column; gap:12px; margin:2vh 0; }
+.step { display:flex; align-items:flex-start; gap:12px; font-size:clamp(18px,2.6vw,28px); }
+.step-n { flex:0 0 auto; width:1.7em; height:1.7em; border-radius:50%; background:#FFD60A; color:#000; font-weight:bold; display:flex; align-items:center; justify-content:center; }
+.step-arrow { color:#FFD60A; }
+.compare { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:2vh 0; }
+.compare-col { display:flex; flex-direction:column; gap:12px; }
+.timeline { margin:2vh 0; border-inline-start:3px solid #FFD60A; padding-inline-start:18px; }
+.tl-item { display:flex; gap:12px; align-items:flex-start; margin:0 0 16px; font-size:clamp(18px,2.6vw,28px); }
+.tl-dot { flex:0 0 auto; width:1.6em; height:1.6em; border-radius:50%; background:#FFD60A; color:#000; font-weight:bold; display:flex; align-items:center; justify-content:center; }
+.icon-card { text-align:center; }
+.icon-glyph { font-size:44px; margin-bottom:8px; }
 .nav { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); display:flex; gap:12px; align-items:center; z-index:9; background:#000; border:2px solid #FFD60A; border-radius:30px; padding:6px 14px; }
 .nav button { background:#FFD60A; color:#000; border:0; border-radius:20px; font-size:20px; font-weight:bold; padding:4px 16px; cursor:pointer; }
 .nav span { color:#FFF; font-size:16px; min-width:64px; text-align:center; }
@@ -1004,17 +1100,31 @@ private fun pptxRect(id: Int, x: Int, y: Int, w: Int, h: Int, color: String): St
         "<a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"" + color + "\"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>" +
         "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang=\"en-US\"/></a:p></p:txBody></p:sp>"
 
-private fun pptxSlideXml(s: Slide, index: Int): String {
+private fun pptxPic(id: Int, relId: String, x: Int, y: Int, w: Int, h: Int): String =
+    "<p:pic><p:nvPicPr><p:cNvPr id=\"" + id + "\" name=\"SlideImage\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr></p:nvPicPr>" +
+        "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm>" +
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
+        "<p:blipFill><a:blip r:embed=\"" + relId + "\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill></p:pic>"
+
+private fun pptxSlideXml(s: Slide, index: Int, imageRelId: String? = null): String {
     val shapes = StringBuilder()
     var id = 2
     val cover = index == 0
+    val accentHex = s.accent.removePrefix("#").uppercase().let { if (Regex("^[0-9A-F]{6}$").matches(it)) it else "FFD60A" }
+    val bgHex = when (s.theme) {
+        "dark" -> "0B1220"; "split" -> "101826"; "cards" -> "151A2A"; else -> "05070A"
+    }
     val titleSize = if (cover) 5400 else 4000
     shapes.append(
         pptxTextBox(
             id++, "Title", 600000, if (cover) 2200000 else 350000, 10992000, if (cover) 1500000 else 1100000,
-            pptxPara(s.title, titleSize, "FFD60A", true, cover), if (cover) "ctr" else "t"
+            pptxPara(s.title, titleSize, accentHex, true, cover), if (cover) "ctr" else "t"
         )
     )
+    if (imageRelId != null) {
+        if (cover) shapes.append(pptxPic(id++, imageRelId, 4100000, 3800000, 4000000, 1800000))
+        else shapes.append(pptxPic(id++, imageRelId, 7300000, 1700000, 3700000, 1900000))
+    }
     val chartStyles = s.style in 3..5 && s.labels.isNotEmpty()
     val bodyTop = if (cover) 3800000 else 1600000
     if (chartStyles) {
@@ -1031,28 +1141,44 @@ private fun pptxSlideXml(s: Slide, index: Int): String {
             shapes.append(pptxTextBox(id++, "Label", 5400000, y, 6192000, rowH, pptxPara(txt, 2000, "FFFFFF", false), "ctr"))
             shapes.append(pptxRect(id++, 600000, y + rowH / 6, barW, rowH * 2 / 3, PALETTE[i % PALETTE.size].removePrefix("#")))
         }
-        if (s.bullets.isNotEmpty() && s.style != 4) {
+        val noteTexts = ArrayList<String>()
+        if (s.bullets.isNotEmpty() && (s.style != 4 || s.graphicKind.isNotBlank())) noteTexts.addAll(s.bullets.take(3))
+        if (s.tableRows.isNotEmpty()) s.tableRows.take(4).forEach { row -> noteTexts.add(row.joinToString(" | ")) }
+        if (noteTexts.isNotEmpty()) {
             val by = bodyTop + n * (rowH + 60000) + 100000
             shapes.append(pptxTextBox(id++, "Notes", 600000, by, 10992000, max(500000, 6858000 - by - 300000),
-                s.bullets.take(3).joinToString("") { pptxPara("• $it", 1800, "FFFFFF", false) }))
+                noteTexts.joinToString("") { pptxPara("• $it", 1800, "FFFFFF", false) }))
         }
     } else {
         val paras = StringBuilder()
         if (cover) {
+            val meta = listOf(
+                s.subtitle, s.coverUniversity, s.coverFaculty, s.coverDepartment,
+                if (s.coverStudent.isNotBlank()) "الطالب: " + s.coverStudent else "",
+                if (s.coverSupervisor.isNotBlank()) "إشراف الأستاذ: " + s.coverSupervisor else "",
+                if (s.coverYear.isNotBlank()) "السنة الجامعية: " + s.coverYear else ""
+            ).filter { it.isNotBlank() }
+            meta.forEach { paras.append(pptxPara(it, 2400, "FFFFFF", false, true)) }
             s.bullets.forEach { paras.append(pptxPara(it, 2400, "FFFFFF", false, true)) }
-        } else if (s.style == 2 && s.labels.isNotEmpty()) {
-            s.labels.indices.forEach { i ->
-                paras.append(pptxPara(s.labels[i] + ":  " + Util.fmt(s.values.getOrElse(i) { 0.0 }), 2400, "FFD60A", true))
+        } else if (s.style == 2 && (s.labels.isNotEmpty() || s.tableRows.isNotEmpty())) {
+            if (s.tableRows.isNotEmpty() || s.tableHeaders.isNotEmpty()) {
+                if (s.tableHeaders.isNotEmpty()) paras.append(pptxPara(s.tableHeaders.joinToString(" | "), 2200, accentHex, true))
+                s.tableRows.forEach { row -> paras.append(pptxPara(row.joinToString(" | "), 2200, "FFFFFF", false)) }
+            } else {
+                s.labels.indices.forEach { i ->
+                    paras.append(pptxPara(s.labels[i] + ":  " + Util.fmt(s.values.getOrElse(i) { 0.0 }), 2400, accentHex, true))
+                }
             }
-            s.bullets.forEach { paras.append(pptxPara("• $it", 2000, "FFFFFF", false)) }
+            if (s.graphicKind.isBlank()) s.bullets.forEach { paras.append(pptxPara("• $it", 2000, "FFFFFF", false)) }
+            else s.bullets.forEach { paras.append(pptxPara("◆ $it", 2000, "FFFFFF", false)) }
         } else {
-            val mark = if (s.style == 1) "▪ " else "• "
+            val mark = if (s.graphicKind.isNotBlank()) "◆ " else if (s.style == 1) "▪ " else "• "
             s.bullets.forEach { paras.append(pptxPara(mark + it, 2600, "FFFFFF", false)) }
         }
         shapes.append(pptxTextBox(id++, "Body", 600000, bodyTop, 10992000, 6858000 - bodyTop - 400000, paras.toString()))
     }
     return XML_HEAD + "<p:sld xmlns:a=\"" + NS_A + "\" xmlns:r=\"" + NS_R + "\" xmlns:p=\"" + NS_P + "\">" +
-        "<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"05070A\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>" +
+        "<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"" + bgHex + "\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>" +
         "<p:spTree>" + GROUP_PROPS + shapes + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
 }
 
@@ -1086,6 +1212,15 @@ fun buildPptxBytes(title: String, slides: List<Slide>): ByteArray {
             zip.closeEntry()
         }
 
+        // Embedded slide images (app-private files picked in the visual editor).
+        val mediaBySlide = LinkedHashMap<Int, String>()
+        slides.forEachIndexed { i, s ->
+            try {
+                val f = java.io.File(s.imageUri)
+                if (f.isFile && f.length() > 0L) mediaBySlide[i] = "image" + (mediaBySlide.size + 1) + ".jpg"
+            } catch (_: Exception) { }
+        }
+
         val overrides = StringBuilder()
         slides.indices.forEach { i ->
             overrides.append("<Override PartName=\"/ppt/slides/slide").append(i + 1)
@@ -1095,6 +1230,8 @@ fun buildPptxBytes(title: String, slides: List<Slide>): ByteArray {
             "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
             "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
             "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+            "<Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>" +
+            "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
             "<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>" +
             "<Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/>" +
             "<Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>" +
@@ -1136,9 +1273,24 @@ fun buildPptxBytes(title: String, slides: List<Slide>): ByteArray {
         put("ppt/theme/theme1.xml", pptxTheme())
 
         slides.forEachIndexed { i, s ->
-            put("ppt/slides/slide" + (i + 1) + ".xml", pptxSlideXml(s, i))
-            put("ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", XML_HEAD + "<Relationships xmlns=\"" + relNs + "\">" +
-                "<Relationship Id=\"rId1\" Type=\"" + relType + "slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/></Relationships>")
+            val media = mediaBySlide[i]
+            put("ppt/slides/slide" + (i + 1) + ".xml", pptxSlideXml(s, i, if (media != null) "rId2" else null))
+            val rels = StringBuilder()
+            rels.append("<Relationship Id=\"rId1\" Type=\"").append(relType)
+                .append("slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>")
+            if (media != null) {
+                rels.append("<Relationship Id=\"rId2\" Type=\"").append(relType)
+                    .append("image\" Target=\"../media/").append(media).append("\"/>")
+            }
+            put("ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", XML_HEAD + "<Relationships xmlns=\"" + relNs + "\">" + rels + "</Relationships>")
+            if (media != null) {
+                val bytes = try { java.io.File(s.imageUri).readBytes() } catch (_: Exception) { null }
+                if (bytes != null) {
+                    zip.putNextEntry(ZipEntry("ppt/media/" + media))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
         }
     }
     return bos.toByteArray()
