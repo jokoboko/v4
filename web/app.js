@@ -71,6 +71,7 @@
     navMarket: { ar: 'السوق', fr: 'Marché', en: 'Market' },
     navLogistics: { ar: 'اللوجستية', fr: 'Logistique', en: 'Logistics' },
     navLectures: { ar: 'دروسي', fr: 'Mes cours', en: 'My Lectures' },
+    navCampus: { ar: 'الكليات', fr: 'Facultés', en: 'Faculties' },
     lbTitle: { ar: 'ملاحظات قبل الدخول إلى دروسي', fr: 'Notes avant Mes cours', en: 'Notes before My Lectures' },
     lsubjTitle: { ar: 'مادة دراسية', fr: 'Matière', en: 'Subject' },
     luTitle: { ar: 'إضافة درس / TD', fr: 'Ajouter un cours / TD', en: 'Add lecture / TD' },
@@ -174,7 +175,7 @@
   }
 
   /* ── router + dock lens ────────────────────────────────────────────────── */
-  var ROUTES = ['home', 'lectures', 'inventor', 'academia', 'internships', 'thesis', 'presenter', 'market', 'logistics'];
+  var ROUTES = ['home', 'lectures', 'inventor', 'academia', 'internships', 'thesis', 'presenter', 'market', 'logistics', 'campus'];
   var lastRoute = 'home';
   function currentRoute() {
     var h = (location.hash || '#home').slice(1);
@@ -225,6 +226,7 @@
     if (r === 'market') renderMarket();
     if (r === 'presenter') renderPresenter();
     if (r === 'lectures') renderLectures();
+    if (r === 'campus') renderCampus();
   }
 
   /* ── generic AI-or-offline generation helper ───────────────────────────── */
@@ -419,6 +421,7 @@
       ['presenter', tr('مُعرِض', 'Présentateur', 'Presenter'), tr('شرائح وجداول ورسوم بيانية جاهزة للطباعة', 'Diapos, tableaux et graphiques prêts à imprimer', 'Slides, tables & charts ready to print')],
       ['market', tr('سوق الطلبة', 'Marché étudiant', 'Student market'), tr('كتب ومراجع وأدوات بين الطلبة', 'Livres, références et outils entre étudiants', 'Books, references & tools between students')],
       ['logistics', tr('الخدمات اللوجستية', 'Logistique', 'Logistics'), tr('رسائل إدارية وحقوق الإيواء والنقل والمنحة', 'Lettres administratives, logement, transport, bourses', 'Admin letters, housing, transport & grants')],
+      ['campus', tr('🏛️ الكليات والمرافق', '🏛️ Facultés & campus', '🏛️ Faculties & campus'), tr('كليات ومرافق UDL-SBA وأقرب محطات ترامواي SETRAM', 'Facultés UDL-SBA et arrêts de tramway SETRAM les plus proches', 'UDL-SBA faculties & nearest SETRAM tram stops')],
     ];
     var quickHtml = '<div class="grid3">';
     quick.forEach(function (q) {
@@ -3254,6 +3257,7 @@
     renderPresenter();
     renderLogistics();
     renderLectures();
+    renderCampus();
     injectMics();
     // market renders lazily on route entry (seeds samples); render if visible
     if (currentRoute() === 'market') renderMarket();
@@ -3729,10 +3733,11 @@
     lecturesIdbPromise = new Promise(function (resolve, reject) {
       if (typeof indexedDB === 'undefined') { reject(new Error('IDB_UNAVAILABLE')); return; }
       var rq;
-      try { rq = indexedDB.open('RafiqLecturesDB', 1); } catch (e) { reject(e); return; }
+      try { rq = indexedDB.open('RafiqLecturesDB', 2); } catch (e) { reject(e); return; }
       rq.onupgradeneeded = function () {
         var db = rq.result;
         if (db.objectStoreNames && !db.objectStoreNames.contains('pages')) db.objectStoreNames.createObjectStore('pages', { keyPath: 'id' });
+        if (db.objectStoreNames && !db.objectStoreNames.contains('facilityPhotos')) db.objectStoreNames.createObjectStore('facilityPhotos', { keyPath: 'id' });
       };
       rq.onsuccess = function () { resolve(rq.result); };
       rq.onerror = function () { lecturesIdbPromise = null; reject(rq.error); };
@@ -4496,6 +4501,255 @@
       toast(tr('تم تحميل المادة كاملة ✓', 'Matière complète téléchargée ✓', 'Full subject downloaded ✓'), 'ok');
       return true;
     }).catch(lecDownloadFail);
+  }
+
+  /* ── 🏛️ الكليات والمرافق الجامعية (UDL-SBA faculties & facilities) ─────── */
+  var UDL_FACILITIES = [
+    { id: 'fseg', nameAr: 'كلية العلوم الاقتصادية والتجارية وعلوم التسيير', nameFr: 'Faculté des Sciences Économiques, Commerciales et des Sciences de Gestion', category: 'faculties',
+      campusLocation: 'قطب بن حمودة / الساقية الحمراء', nearestTramStop: 'محطة الساقية الحمراء (Sakia El Hamra) / محطة بن حمودة (Benhammouda) / محطة الدائرة (La Daïra)', tramKeys: ['sakia', 'benhammouda', 'daira'],
+      departmentsOrServices: ['علوم التسيير (إدارة الموارد البشرية، إدارة الأعمال)', 'العلوم الاقتصادية', 'العلوم التجارية', 'العلوم المالية والمحاسبة'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté sciences économiques gestion' },
+    { id: 'fshs', nameAr: 'كلية العلوم الإنسانية والاجتماعية', nameFr: 'Faculté des Sciences Humaines et Sociales', category: 'faculties',
+      campusLocation: 'قطب بن حمودة / سيدي الجيلالي', nearestTramStop: 'محطة بن حمودة (Benhammouda) / محطة الدائرة (La Daïra)', tramKeys: ['benhammouda', 'daira'],
+      departmentsOrServices: ['علم النفس', 'علم الاجتماع', 'التاريخ', 'الفلسفة', 'علوم الإعلام والاتصال'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences humaines sociales' },
+    { id: 'droit', nameAr: 'كلية الحقوق والعلوم السياسية', nameFr: 'Faculté de Droit et des Sciences Politiques', category: 'faculties',
+      campusLocation: 'طريق تلمسان', nearestTramStop: 'محطة كلية الحقوق (Faculté de Droit)', tramKeys: ['droit'],
+      departmentsOrServices: ['القانون العام', 'القانون الخاص', 'العلوم السياسية'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté de droit' },
+    { id: 'sciences-exactes', nameAr: 'كلية العلوم الدقيقة', nameFr: 'Faculté des Sciences Exactes', category: 'faculties',
+      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['الإعلام الآلي', 'الرياضيات', 'الفيزياء', 'الكيمياء'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences exactes informatique' },
+    { id: 'nature-vie', nameAr: 'كلية علوم الطبيعة والحياة', nameFr: 'Faculté des Sciences de la Nature et de la Vie', category: 'faculties',
+      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['البيولوجيا', 'العلوم الفلاحية', 'التكنولوجيا الحيوية', 'علوم البيئة والمحيط'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences nature vie biologie' },
+    { id: 'lettres', nameAr: 'كلية الآداب واللغات والفنون', nameFr: 'Faculté des Lettres, des Langues et des Arts', category: 'faculties',
+      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['اللغة والأدب العربي', 'اللغة الفرنسية', 'اللغة الإنجليزية', 'الفنون'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès lettres langues arts' },
+    { id: 'technologie', nameAr: 'كلية التكنولوجيا', nameFr: 'Faculté de Technologie', category: 'faculties',
+      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['الهندسة المدنية والأشغال العمومية', 'الهندسة الميكانيكية', 'هندسة الطرائق', 'الري'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté technologie génie civil' },
+    { id: 'genie-electrique', nameAr: 'كلية الهندسة الكهربائية', nameFr: 'Faculté de Génie Électrique', category: 'faculties',
+      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['الإلكترونيك', 'الإلكتروتقني', 'الآلية', 'الاتصالات'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès génie électrique électronique' },
+    { id: 'medecine', nameAr: 'كلية الطب (طالب مراد)', nameFr: 'Faculté de Médecine Taleb Mourad', category: 'faculties',
+      campusLocation: 'حي الساقية الحمراء (قرب المستشفى الجامعي عبد القادر حساني)', nearestTramStop: 'محطة الساقية الحمراء (Sakia El Hamra) / محطة بن حمودة (Benhammouda)', tramKeys: ['sakia', 'benhammouda'],
+      departmentsOrServices: ['الطب', 'الصيدلة', 'طب الأسنان'],
+      wikiSearchQuery: 'Faculté de Médecine Taleb Mourad Sidi Bel Abbès' },
+    { id: 'staps', nameAr: 'معهد علوم وتقنيات النشاطات البدنية والرياضية (STAPS)', nameFr: 'Institut des Sciences et Techniques des Activités Physiques et Sportives', category: 'academic',
+      campusLocation: 'قرب المركب الرياضي 24 فبراير (حي سيدي الجيلالي)', nearestTramStop: 'محطة سيدي الجيلالي (Sidi Djillali) / المحطة البرية الجنوبية (Gare Routière Sud)', tramKeys: ['sidi', 'sud'],
+      departmentsOrServices: ['التربية البدنية والرياضية', 'التدريب الرياضي', 'الإدارة والتسيير الرياضي'],
+      wikiSearchQuery: 'STAPS Sidi Bel Abbès institut sports université' },
+    { id: 'rectorat', nameAr: 'رئاسة الجامعة (Rectorat UDL-SBA)', nameFr: 'Rectorat — Université Djillali Liabès', category: 'services',
+      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['نيابات المديرية للبيداغوجيا', 'البحث العلمي', 'العلاقات الخارجية'],
+      wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès rectorat campus' },
+    { id: 'bibliotheque', nameAr: 'المكتبة المركزية والمستودع الرقمي (DSpace)', nameFr: 'Bibliothèque centrale et dépôt numérique DSpace', category: 'services',
+      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['قاعات المطالعة', 'إعارة الكتب', 'أرشيف مذكرات التخرج والأطروحات'],
+      wikiSearchQuery: 'Bibliothèque centrale Université Djillali Liabès Sidi Bel Abbès' },
+    { id: 'incubateur', nameAr: 'حاضنة الأعمال الجامعية ومركز تطوير المقاولاتية (CDE / القرار 1275)', nameFr: 'Incubateur universitaire et Centre de développement de l’entrepreneuriat (CDE)', category: 'services',
+      campusLocation: 'القطب الجامعي (قرب المكتبة المركزية)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['مرافقة مشاريع التخرج المؤسسات الناشئة (Startup)', 'براءات الاختراع'],
+      wikiSearchQuery: 'Incubateur universitaire Sidi Bel Abbès entrepreneuriat étudiants' },
+    { id: 'maison-ia', nameAr: 'دار الذكاء الاصطناعي (Maison de l\'IA - UDL)', nameFr: 'Maison de l’Intelligence Artificielle — UDL', category: 'services',
+      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      departmentsOrServices: ['التكوين التطبيقي في الذكاء الاصطناعي', 'ورشات البحث والابتكار'],
+      wikiSearchQuery: 'Maison de l’intelligence artificielle Université Djillali Liabès Sidi Bel Abbès' },
+    { id: 'ceil-crsi', nameAr: 'مركز التعليم المكثف للغات (CEIL) ومركز الأنظمة والشبكات (CRSI)', nameFr: 'Centre d’Enseignement Intensif des Langues (CEIL) et Centre des Réseaux et Systèmes (CRSI)', category: 'services',
+      campusLocation: 'القطب الجامعي / وسط المدينة', nearestTramStop: 'محطة القطب الجامعي (Campus) / محطة الحديقة العامة (Jardin Public)', tramKeys: ['campus', 'jardin'],
+      departmentsOrServices: ['دورات اللغات الأجنبية', 'البريد الجامعي المهني', 'منصة التعليم عن بعد Moodle'],
+      wikiSearchQuery: 'CEIL CRSI Université Djillali Liabès Sidi Bel Abbès langues' },
+    { id: 'dou', nameAr: 'مديرية الخدمات الجامعية (DOU) — الإقامات والمطاعم الجامعية والمركز الطبي', nameFr: 'Direction des Œuvres Universitaires (DOU) — résidences et restaurants universitaires', category: 'services',
+      campusLocation: 'محيط القطب الجامعي، بن حمودة، وسيدي الجيلالي', nearestTramStop: 'محطة القطب الجامعي (Campus) / محطة بن حمودة (Benhammouda) / محطة سيدي الجيلالي (Sidi Djillali)', tramKeys: ['campus', 'benhammouda', 'sidi'],
+      departmentsOrServices: ['الإيواء الجامعي', 'الإطعام', 'المنحة', 'الرعاية الطبية للطلبة'],
+      wikiSearchQuery: 'Direction des œuvres universitaires Sidi Bel Abbès résidence étudiants' },
+  ];
+  var FAC_CHIPS = [
+    { key: 'all', match: null, ar: 'الكل', fr: 'Tous', en: 'All' },
+    { key: 'campus', match: ['campus'], ar: 'محطة القطب الجامعي (Campus)', fr: 'Station Campus', en: 'Campus Station' },
+    { key: 'droit', match: ['droit'], ar: 'محطة كلية الحقوق (Faculté de Droit)', fr: 'Station Faculté de Droit', en: 'Law Faculty Station' },
+    { key: 'sakia-group', match: ['sakia', 'benhammouda', 'daira'], ar: 'محطة الساقية الحمراء / بن حمودة / الدائرة', fr: 'Sakia El Hamra / Benhammouda / La Daïra', en: 'Sakia El Hamra / Benhammouda / La Daïra' },
+    { key: 'sidi-group', match: ['sidi', 'sud'], ar: 'محطة سيدي الجيلالي / المحطة البرية الجنوبية', fr: 'Sidi Djillali / Gare Routière Sud', en: 'Sidi Djillali / South Bus Station' },
+    { key: 'jardin', match: ['jardin'], ar: 'محطة الحديقة العامة', fr: 'Station Jardin Public', en: 'Jardin Public Station' },
+  ];
+  var facQuery = '', facChip = 'all', facUploadTarget = null;
+  var facPhotoMem = {};
+  function facName(f) { return lang() === 'ar' ? f.nameAr : f.nameFr; }
+  function facSubName(f) { return lang() === 'ar' ? f.nameFr : f.nameAr; }
+  function facCatLabel(c) {
+    if (c === 'academic') return tr('معهد', 'Institut', 'Institute');
+    if (c === 'services') return tr('مرفق جامعي', 'Service universitaire', 'University facility');
+    return tr('كلية', 'Faculté', 'Faculty');
+  }
+  function facFiltered() {
+    var q = (facQuery || '').trim().toLowerCase();
+    var chip = null;
+    FAC_CHIPS.forEach(function (c) { if (c.key === facChip) chip = c; });
+    return UDL_FACILITIES.filter(function (f) {
+      if (chip && chip.match && !(f.tramKeys || []).some(function (k) { return chip.match.indexOf(k) >= 0; })) return false;
+      if (!q) return true;
+      var hay = [f.nameAr, f.nameFr, f.campusLocation, f.nearestTramStop, (f.departmentsOrServices || []).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+  }
+  function facPhotoGet(id) {
+    return openLecturesDB().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          if (db.objectStoreNames && !db.objectStoreNames.contains('facilityPhotos')) { resolve(facPhotoMem[id] || null); return; }
+          var rq = db.transaction('facilityPhotos', 'readonly').objectStore('facilityPhotos').get(id);
+          rq.onsuccess = function () { resolve((rq.result && rq.result.dataUri) || facPhotoMem[id] || null); };
+          rq.onerror = function () { resolve(facPhotoMem[id] || null); };
+        } catch (e) { resolve(facPhotoMem[id] || null); }
+      });
+    }).catch(function () { return facPhotoMem[id] || null; });
+  }
+  function facPhotoPut(id, dataUri) {
+    facPhotoMem[id] = dataUri;
+    return openLecturesDB().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          if (db.objectStoreNames && !db.objectStoreNames.contains('facilityPhotos')) { resolve(false); return; }
+          var rq = db.transaction('facilityPhotos', 'readwrite').objectStore('facilityPhotos').put({ id: id, dataUri: dataUri, ts: Date.now() });
+          rq.onsuccess = function () { resolve(true); };
+          rq.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function facWikiFetch(f) {
+    if (typeof fetch === 'undefined') return Promise.resolve(null);
+    var url = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=' +
+      encodeURIComponent(f.wikiSearchQuery) + '&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*';
+    return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      var pages = j && j.query && j.query.pages;
+      if (!pages) return null;
+      var arr = Object.keys(pages).map(function (k) { return pages[k]; })
+        .filter(function (pg) { return pg && pg.imageinfo && pg.imageinfo[0]; });
+      arr.sort(function (a, b) { return (a.index || 99) - (b.index || 99); });
+      for (var i = 0; i < arr.length; i++) {
+        var ii = arr[i].imageinfo[0];
+        var u = ii.thumburl || ii.url;
+        if (u && /\.(jpe?g|png)$/i.test(String(u).split('?')[0])) {
+          try { localStorage.setItem('rafiq_facphoto_' + f.id, u); } catch (e) {}
+          return u;
+        }
+      }
+      return null;
+    }).catch(function () { return null; });
+  }
+  function facApplyPhoto(scope, id, uri) {
+    if (!uri || !scope) return;
+    facPhotoMem[id] = uri;
+    var img = scope.querySelector ? scope.querySelector('[data-fac-bannerimg="' + id + '"]') : null;
+    if (img) { img.src = uri; img.hidden = false; }
+  }
+  function facResolvePhotos(scope) {
+    if (!scope) return;
+    UDL_FACILITIES.forEach(function (f) {
+      if (facPhotoMem[f.id]) { facApplyPhoto(scope, f.id, facPhotoMem[f.id]); return; }
+      facPhotoGet(f.id).then(function (uri) {
+        if (uri) { facApplyPhoto(scope, f.id, uri); return; }
+        var ls = null;
+        try { ls = localStorage.getItem('rafiq_facphoto_' + f.id); } catch (e) {}
+        if (ls) { facApplyPhoto(scope, f.id, ls); return; }
+        return facWikiFetch(f).then(function (u) { if (u) facApplyPhoto(scope, f.id, u); });
+      }).catch(function () {});
+    });
+  }
+  function facCardHtml(f) {
+    var tramTxt = tr('أقرب محطة ترامواي', 'Arrêt de tramway le plus proche', 'Nearest tram stop');
+    return '<div class="card fac-card" data-fac-card="' + f.id + '">' +
+      '<div class="fac-banner" data-fac-banner="' + f.id + '">' +
+      '<div class="fac-banner-fallback"><span class="fac-b-ico" aria-hidden="true">🏛️</span><strong>' + esc(facName(f)) + '</strong>' +
+      '<span class="pill fac-tram-pill">🚊 ' + esc(tramTxt) + ': ' + esc(f.nearestTramStop) + '</span></div>' +
+      '<img class="fac-banner-img" data-fac-bannerimg="' + f.id + '" alt="" hidden></div>' +
+      '<h3 style="margin:0">' + esc(facName(f)) + '</h3>' +
+      '<p class="dim small" style="margin:2px 0">' + esc(facSubName(f)) + '</p>' +
+      '<div class="row gap mt"><span class="pill">' + esc(facCatLabel(f.category)) + '</span><span class="dim small">📍 ' + esc(f.campusLocation) + '</span></div>' +
+      '<p class="dim small mt">🚊 ' + esc(tramTxt) + ': ' + esc(f.nearestTramStop) + '</p>' +
+      '<ul class="fac-depts dim small">' + (f.departmentsOrServices || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
+      '<div class="row gap mt"><button type="button" class="btn btn-glass" data-fac-upload="' + f.id + '">📷 ' +
+      esc(tr('إضافة / تحديث صورة المرفق', 'Ajouter / mettre à jour la photo', 'Add / update facility photo')) + '</button></div></div>';
+  }
+  function facCardsHtml() {
+    var list = facFiltered();
+    if (!list.length) return '<p class="dim mt">' + esc(tr('لا نتائج مطابقة للبحث أو الفلتر', 'Aucun résultat pour cette recherche ou ce filtre', 'No matches for this search or filter')) + '</p>';
+    return list.map(facCardHtml).join('');
+  }
+  function facUpdateCount() {
+    var c = document.getElementById('facCount');
+    if (c) c.textContent = tr('المعروض: ', 'Affiché : ', 'Showing: ') + facFiltered().length + ' / ' + UDL_FACILITIES.length;
+  }
+  function facWireCards(scope) {
+    if (!scope) return;
+    $$('[data-fac-upload]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        facUploadTarget = b.getAttribute('data-fac-upload');
+        var inp = document.getElementById('facPhotoIn');
+        if (inp) inp.click();
+      });
+    });
+  }
+  function facRefreshGrid() {
+    var g = document.getElementById('facGrid');
+    if (!g) { renderCampus(); return; }
+    g.innerHTML = facCardsHtml();
+    facWireCards(g);
+    facUpdateCount();
+    facResolvePhotos(g);
+  }
+  function renderCampus() {
+    var root = $('#campusRoot');
+    if (!root) return;
+    var chipsHtml = FAC_CHIPS.map(function (c) {
+      var lbl = lang() === 'fr' ? c.fr : (lang() === 'en' ? c.en : c.ar);
+      var cls = c.key === facChip ? 'btn-primary' : 'btn-glass';
+      return '<button type="button" class="btn ' + cls + '" data-fac-chip="' + c.key + '">' + esc(lbl) + '</button>';
+    }).join('');
+    root.innerHTML =
+      '<div class="page-head"><h1>' + esc(tr('🏛️ الكليات والمرافق الجامعية', '🏛️ Facultés et campus universitaire', '🏛️ Faculties & Campus Facilities')) + '</h1>' +
+      '<p>' + esc(tr('جامعة جيلالي ليابس — سيدي بلعباس (UDL-SBA): 9 كليات + معهد STAPS + المرافق المركزية، مع أقرب محطات ترامواي SETRAM سيدي بلعباس وصور حقيقية من ويكيميديا أو من تصوير الطلبة.', 'Université Djillali Liabès — Sidi Bel Abbès (UDL-SBA) : 9 facultés + institut STAPS + services centraux, arrêts de tramway SETRAM les plus proches et photos réelles.', 'Djillali Liabes University — Sidi Bel Abbès (UDL-SBA): 9 faculties + STAPS institute + central facilities, nearest SETRAM tram stops and real photos.')) + '</p></div>' +
+      '<div class="card"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap">' +
+      '<span class="pill">🏛️ ' + esc(tr('9 كليات + معهد + مرافق', '9 facultés + institut + services', '9 faculties + institute + facilities')) + '</span>' +
+      '<span class="dim small">UDL-SBA • SETRAM SBA</span></div>' +
+      '<div class="search-wrap mt"><input id="facSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث بالكلية أو القسم أو محطة الترامواي…', 'Rechercher (faculté, département, arrêt de tramway)…', 'Search faculty, department or tram stop…')) + '" value="' + esc(facQuery) + '"></div>' +
+      '<div class="fac-chips mt">' + chipsHtml + '</div>' +
+      '<p class="dim small mt" id="facCount" style="margin-bottom:0"></p></div>' +
+      '<div class="grid3 mt" id="facGrid">' + facCardsHtml() + '</div>' +
+      '<input type="file" id="facPhotoIn" accept="image/*" hidden>';
+    var si = $('#facSearch');
+    if (si) {
+      attachSearchSpinner(si);
+      si.addEventListener('input', function () { facQuery = this.value; facRefreshGrid(); });
+    }
+    $$('[data-fac-chip]', root).forEach(function (b) {
+      b.addEventListener('click', function () { facChip = b.getAttribute('data-fac-chip') || 'all'; renderCampus(); });
+    });
+    facWireCards(root);
+    var fin = document.getElementById('facPhotoIn');
+    if (fin) fin.addEventListener('change', function () {
+      var file = fin.files && fin.files[0];
+      fin.value = '';
+      if (!file || !facUploadTarget) return;
+      var target = facUploadTarget;
+      compressImageFileMeta(file, 1280, 0.82).then(function (meta) {
+        return facPhotoPut(target, meta.dataUri).then(function () {
+          facApplyPhoto(document, target, meta.dataUri);
+          toast(tr('✅ تم حفظ صورة المرفق', '✅ Photo du lieu enregistrée', '✅ Facility photo saved'), 'ok');
+        });
+      }).catch(function () {
+        toast(tr('تعذّر حفظ صورة المرفق', 'Échec de l’enregistrement de la photo', 'Could not save facility photo'), 'err');
+      });
+    });
+    facUpdateCount();
+    facResolvePhotos(root);
   }
 
   function openLectureGallery(sessId) {
