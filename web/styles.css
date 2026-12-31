@@ -124,13 +124,16 @@ body {
 
 /* ── top bar ────────────────────────────────────────────────────────────── */
 .topbar {
-  position: sticky; top: calc(8px + var(--safe-top));
-  z-index: 40; margin: 10px 12px 0;
+  position: sticky; top: 0;
+  z-index: 1000; margin: 0 12px 0;
+  background: rgba(15, 18, 30, 0.94);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   padding: 10px 14px;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin-inline: max(12px, var(--safe-left)) max(12px, var(--safe-right));
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+[data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.94); }
 .brand-icon { width: 42px; height: 42px; border-radius: 12px; box-shadow: var(--shadow); }
 .brand-title { font-weight: 900; font-size: 1.12rem; line-height: 1.1; }
 .brand-sub { color: var(--ink-dim); font-size: .78rem; font-weight: 600; }
@@ -648,3 +651,33 @@ input[type="file"].glass-input{padding:10px 12px}
 .tram-badge{position:absolute;inset-inline-start:2px;z-index:3;font-size:23px;line-height:1;pointer-events:none;filter:drop-shadow(0 0 9px rgba(56,189,248,.85));transition:top .65s cubic-bezier(.22,1,.36,1)}
 .tram-cont-pill{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.35);color:#e0f2fe}
 .fac-highlight{outline:3px solid #f59e0b;outline-offset:2px}
+
+/* ── v21 mobile layout: two-row header, scrollable full-label bottom nav ── */
+@media (max-width: 640px) {
+  /* Row 1: brand identity (logo + full title + full single-line subtitle) */
+  .topbar { flex-wrap: wrap; padding: 10px 12px; }
+  .brand { flex: 1 1 100%; min-width: 0; }
+  .brand-icon { flex-shrink: 0; }
+  .brand-text { flex: 1; min-width: 0; }
+  .brand-title { white-space: nowrap; }
+  .brand-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .72rem; }
+  /* Row 2: controls strip — language switcher one side, compact actions other */
+  .top-actions { flex: 1 1 100%; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .top-actions .lang-switch { margin-inline-start: auto; }
+
+  /* Bottom nav: smooth horizontally scrollable pill bar, no truncated labels */
+  .dock {
+    overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 8px 12px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .dock::-webkit-scrollbar { display: none; }
+  .dock-btn { flex: 0 0 auto; flex-shrink: 0; min-width: max-content; white-space: nowrap; padding: 4px 10px; }
+  .dock-btn span { overflow: visible; text-overflow: clip; max-width: none; }
+
+  /* Safe clearance so nothing hides behind the floating bottom bar */
+  main#app { padding-bottom: calc(115px + env(safe-area-inset-bottom)); }
+
+  /* Campus section: compact 2-column segmented mode switcher */
+  .fac-view-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fac-view-switch .btn { line-height: 1.4; padding: 10px 14px; white-space: normal; }
+}

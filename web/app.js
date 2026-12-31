@@ -223,6 +223,10 @@
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     moveLens();
+    var activeDockBtn = $('.dock-btn.active');
+    if (activeDockBtn && activeDockBtn.scrollIntoView) {
+      try { activeDockBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    }
     if (r === 'market') renderMarket();
     if (r === 'presenter') renderPresenter();
     if (r === 'lectures') renderLectures();
@@ -5060,10 +5064,10 @@
     var root = $('#campusRoot');
     if (!root) return;
     var viewToggleHtml =
-      '<div class="row gap mt"><button type="button" class="btn ' + (facView === 'dir' ? 'btn-primary' : 'btn-glass') + '" data-fac-view="dir">🏛️ ' +
+      '<div class="row gap mt fac-view-switch"><button type="button" class="btn ' + (facView === 'dir' ? 'btn-primary' : 'btn-glass') + '" data-fac-view="dir">🏛️ ' +
       esc(tr('الكليات والمرافق', 'Facultés et services', 'Faculties & facilities')) + '</button>' +
       '<button type="button" class="btn ' + (facView === 'tram' ? 'btn-primary' : 'btn-glass') + '" data-fac-view="tram">🚊 ' +
-      esc(tr('مسار ترامواي سيدي بلعباس المتحرك', 'Trajet animé du tramway de Sidi Bel Abbès', 'Animated Sidi Bel Abbès tram route')) + '</button></div>';
+      esc(tr('مسار الترامواي المتحرك', 'Trajet animé du tramway de Sidi Bel Abbès', 'Animated tramway route')) + '</button></div>';
     var chipsHtml = FAC_CHIPS.map(function (c) {
       var lbl = lang() === 'fr' ? c.fr : (lang() === 'en' ? c.en : c.ar);
       var cls = c.key === facChip ? 'btn-primary' : 'btn-glass';
