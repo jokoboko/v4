@@ -70,6 +70,11 @@
     navPresenter: { ar: 'مُعرِض', fr: 'Présentateur', en: 'Presenter' },
     navMarket: { ar: 'السوق', fr: 'Marché', en: 'Market' },
     navLogistics: { ar: 'اللوجستية', fr: 'Logistique', en: 'Logistics' },
+    navLectures: { ar: 'دروسي', fr: 'Mes cours', en: 'My Lectures' },
+    lbTitle: { ar: 'ملاحظات قبل الدخول إلى دروسي', fr: 'Notes avant Mes cours', en: 'Notes before My Lectures' },
+    lsubjTitle: { ar: 'مادة دراسية', fr: 'Matière', en: 'Subject' },
+    luTitle: { ar: 'إضافة درس / TD', fr: 'Ajouter un cours / TD', en: 'Add lecture / TD' },
+    lgalTitle: { ar: 'معرض الصفحات', fr: 'Galerie de pages', en: 'Page gallery' },
     gateTitle: { ar: 'أهلاً بك في رفيق الطالب', fr: 'Bienvenue sur Rafiq Al-Talib', en: 'Welcome to Rafiq Al-Talib' },
     gateSub: { ar: 'اختر طريقة البدء — يمكنك تغييرها لاحقاً في أي وقت من الأيقونة السحابية أعلى الشاشة.', fr: 'Choisis ton mode de départ — modifiable à tout moment via l’icône nuage en haut.', en: 'Choose how to start — change it anytime from the cloud icon at the top.' },
     gateOffline: { ar: 'ابدأ أوفلاين الآن', fr: 'Commencer hors-ligne', en: 'Start offline now' },
@@ -137,6 +142,7 @@
       bmc: { partners: '', activities: '', resources: '', value: '', relationships: '', channels: '', segments: '', costs: '', revenues: '' },
       checklist1275: {},
       roadmap: {},
+      lectures: { subjects: [], sessions: [] },
       cert: null,
       wallet: 0, earnings: 0, platformRevenue: 0, purchased: [], userMarket: [], microGigs: [], escrowOrders: [],
     };
@@ -168,7 +174,8 @@
   }
 
   /* ── router + dock lens ────────────────────────────────────────────────── */
-  var ROUTES = ['home', 'inventor', 'academia', 'internships', 'thesis', 'presenter', 'market', 'logistics'];
+  var ROUTES = ['home', 'lectures', 'inventor', 'academia', 'internships', 'thesis', 'presenter', 'market', 'logistics'];
+  var lastRoute = 'home';
   function currentRoute() {
     var h = (location.hash || '#home').slice(1);
     return ROUTES.indexOf(h) >= 0 ? h : 'home';
@@ -196,6 +203,16 @@
   }
   function route() {
     var r = currentRoute();
+    if (r === 'lectures' && !lecturesGateBypass) {
+      var lecDismissed = false;
+      try { lecDismissed = localStorage.getItem(LEC_BRIEFING_KEY) === '1'; } catch (e) {}
+      if (!lecDismissed) {
+        openLecturesBriefing();
+        if (lastRoute && lastRoute !== 'lectures') location.hash = '#' + lastRoute;
+        return;
+      }
+    }
+    lastRoute = r;
     buzz();
     if (r !== 'presenter' && r !== 'academia') { wakeOn = false; releaseWake(); }
     $$('.page').forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-route') === r); });
@@ -207,6 +224,7 @@
     moveLens();
     if (r === 'market') renderMarket();
     if (r === 'presenter') renderPresenter();
+    if (r === 'lectures') renderLectures();
   }
 
   /* ── generic AI-or-offline generation helper ───────────────────────────── */
@@ -272,6 +290,7 @@
       : '';
     var quick = [
       ['home', tr('حاسبة المعدل', 'Moyenne LMD', 'LMD GPA calculator'), tr('معدلك السنوي سداسياً بسداسي مع الديون والاستدراك', 'Moyenne annuelle S1+S2, dettes et rattrapage', 'Semester + annual average with debts & resits')],
+      ['lectures', tr('📚 دروسي', '📚 Mes cours', '📚 My Lectures'), tr('محاضرات وTD وTP لكل مادة — تصوير ذكي وتنظيم تلقائي', 'Cours, TD et TP par matière — photo intelligente et classement auto', 'Lectures, tutorials & labs per subject — smart photo capture & auto filing')],
       ['inventor', tr('مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'), tr('صائد مشكلات، TRIZ، ماذا لو، نمذجة، فريق، محاكاة وINAPI', 'Chasseur de problèmes, TRIZ, Et si, prototypage, équipe, simulation et INAPI', 'Problem Hunter, TRIZ, What-If, prototyping, agents, simulation & INAPI')],
       ['academia', tr('الأكاديميا', 'Université', 'Academia'), tr('تلخيص، بطاقات، MCQ وخطة مراجعة', 'Résumé, flashcards, QCM, plan de révision', 'Summary, flashcards, MCQ & revision plan')],
       ['internships', tr('التربصات والكفاءة', 'Stages & compétences', 'Internships & skills'), tr('اختبار كفاءة مخصص ورسائل رسمية', 'Test personnalisé et lettres officielles', 'Custom competence test & official letters')],
@@ -282,8 +301,14 @@
     ];
     var quickHtml = '<div class="grid3">';
     quick.forEach(function (q) {
+      var lecExtra = '';
+      if (q[0] === 'lectures') {
+        var lt2 = lecTotals();
+        lecExtra = '<p class="dim small" style="margin:6px 0 0"><span class="ai-dot-live' + (lt2.aiOn ? '' : ' ai-dot-off') + '" aria-hidden="true"></span> ' +
+          esc(lt2.subjects + ' ' + tr('مواد', 'matières', 'subjects') + ' • ' + lt2.cours + ' ' + tr('محاضرات', 'cours', 'lectures') + ' • ' + lt2.td + ' TD') + '</p>';
+      }
       quickHtml += '<button type="button" class="card" style="text-align:start;cursor:pointer;font-family:inherit;color:inherit" data-go="' + q[0] + '">' +
-        '<h3>' + esc(q[1]) + '</h3><p class="dim" style="margin:0">' + esc(q[2]) + '</p></button>';
+        '<h3>' + esc(q[1]) + '</h3><p class="dim" style="margin:0">' + esc(q[2]) + '</p>' + lecExtra + '</button>';
     });
     quickHtml += '</div>';
 
@@ -2992,6 +3017,7 @@
       userMarket: state.userMarket || [],
       microGigs: state.microGigs || [],
       escrowOrders: state.escrowOrders || [],
+      lectures: state.lectures || { subjects: [], sessions: [] },
     };
   }
   function applyBackup(obj) {
@@ -3012,6 +3038,7 @@
     if (typeof obj.wallet === 'number') state.wallet = obj.wallet;
     if (typeof obj.earnings === 'number') state.earnings = obj.earnings;
     if (typeof obj.platformRevenue === 'number') state.platformRevenue = obj.platformRevenue;
+    if (obj.lectures && Array.isArray(obj.lectures.subjects)) state.lectures = obj.lectures;
     if (Array.isArray(obj.purchased)) state.purchased = obj.purchased;
     if (Array.isArray(obj.userMarket)) state.userMarket = obj.userMarket;
     if (Array.isArray(obj.microGigs)) state.microGigs = obj.microGigs;
@@ -3063,6 +3090,7 @@
     renderThesis();
     renderPresenter();
     renderLogistics();
+    renderLectures();
     injectMics();
     // market renders lazily on route entry (seeds samples); render if visible
     if (currentRoute() === 'market') renderMarket();
@@ -3361,6 +3389,849 @@
     });
   }
 
+  /* ── دروسي (My Lectures): subject folders, Cours/TD/TP, IndexedDB pages ── */
+  var LEC_BRIEFING_KEY = 'rafiq_lectures_briefing_dismissed';
+  var lecturesGateBypass = false;
+  var lecturesPendingReturn = false;
+  var lecturesView = null; // {subjectId, tab}
+  var lecQuery = '';
+  var LEC_DAY_IDX = [1, 2, 3, 4, 5, 6, 0]; // Monday-first display order; values are JS getDay()
+  var LEC_DAY_NAMES = {
+    ar: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
+    fr: ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'],
+    en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  };
+  function lecStore() {
+    if (!state.lectures || !Array.isArray(state.lectures.subjects)) state.lectures = { subjects: [], sessions: [] };
+    if (!Array.isArray(state.lectures.sessions)) state.lectures.sessions = [];
+    return state.lectures;
+  }
+  function lecSubjects() { return lecStore().subjects; }
+  function lecSessions() { return lecStore().sessions; }
+  function lecSubjectById(id) {
+    var l = lecSubjects();
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+  function lecSessionById(id) {
+    var l = lecSessions();
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+  function lecCounts(subjectId) {
+    var c = { cours: 0, td: 0, tp: 0 };
+    lecSessions().forEach(function (x) {
+      if (x.subjectId !== subjectId) return;
+      if (x.type === 'td') c.td++; else if (x.type === 'tp') c.tp++; else c.cours++;
+    });
+    return c;
+  }
+  function lecNextNum(subjectId, type) {
+    var max = 0;
+    lecSessions().forEach(function (x) { if (x.subjectId === subjectId && x.type === type && x.num > max) max = x.num; });
+    return max + 1;
+  }
+  function lecPad(n) { return (n < 10 ? '0' : '') + n; }
+  function lecTypeShort(t) { return t === 'td' ? 'TD' : (t === 'tp' ? 'TP' : 'Cours'); }
+  function lecTypeLabel(t) {
+    if (t === 'td') return tr('أعمال موجهة (TD)', 'Travaux dirigés (TD)', 'Tutorial (TD)');
+    if (t === 'tp') return tr('أعمال تطبيقية (TP)', 'Travaux pratiques (TP)', 'Lab (TP)');
+    return tr('محاضرة (Cours)', 'Cours', 'Lecture (Cours)');
+  }
+  function lecDayName(idx) {
+    var names = LEC_DAY_NAMES[lang()] || LEC_DAY_NAMES.ar;
+    var i = (+idx) % 7;
+    if (i < 0) i += 7;
+    return names[i] || '';
+  }
+  function lecTodayIso() {
+    var d = new Date();
+    var mm = (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
+    var dd = (d.getDate() < 10 ? '0' : '') + d.getDate();
+    return d.getFullYear() + '-' + mm + '-' + dd;
+  }
+  function lecDayIdxFromIso(iso) {
+    var parts = String(iso || '').split('-');
+    if (parts.length !== 3) return new Date().getDay();
+    var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+    return isNaN(d.getTime()) ? new Date().getDay() : d.getDay();
+  }
+  function lecFmtDate(iso) {
+    var parts = String(iso || '').split('-');
+    if (parts.length !== 3) return String(iso || '');
+    return parts[2] + '/' + parts[1] + '/' + parts[0];
+  }
+  function lecAutoTitle(subject, type, num, dateIso) {
+    return lecTypeShort(type) + ' ' + lecPad(num) + ' — ' + (subject ? subject.name : '') + ' (' + lecFmtDate(dateIso) + ')';
+  }
+  function lecMatchSchedule() {
+    var todayIdx = new Date().getDay();
+    var subs = lecSubjects();
+    for (var i = 0; i < subs.length; i++) {
+      var sch = subs[i].schedule || [];
+      for (var j = 0; j < sch.length; j++) {
+        if (+sch[j].day === todayIdx) return { subject: subs[i], entry: sch[j] };
+      }
+    }
+    return null;
+  }
+  function lecResolveAuto(ctxSubjectId, ctxType) {
+    var subj = ctxSubjectId ? lecSubjectById(ctxSubjectId) : null;
+    var type = ctxType || 'cours';
+    if (!subj) {
+      var m = lecMatchSchedule();
+      if (m) { subj = m.subject; type = m.entry.type || type; }
+    }
+    if (!subj && lecSubjects().length) subj = lecSubjects()[0];
+    return { subject: subj, type: type };
+  }
+  function lecTotals() {
+    var cours = 0, td = 0, tp = 0;
+    lecSessions().forEach(function (x) {
+      if (x.type === 'td') td++; else if (x.type === 'tp') tp++; else cours++;
+    });
+    return { subjects: lecSubjects().length, cours: cours, td: td, tp: tp, aiOn: lecAiInfo().on };
+  }
+  function lecAiInfo() {
+    var on = false, provName = '';
+    try {
+      if (window.RafiqAI && window.RafiqAI.hasKey && window.RafiqAI.hasKey()) {
+        on = true;
+        var st = window.RafiqAI.getSettings();
+        if (window.RafiqAI.resolveProvider) {
+          var rp = window.RafiqAI.resolveProvider(st.apiKey, st.provider);
+          if (rp) provName = rp.shortName || rp.name || st.provider || '';
+        }
+        if (!provName) provName = st.provider || '';
+      }
+    } catch (e) {}
+    return { on: on, provider: provName };
+  }
+  function lecAiBannerHtml() {
+    var info = lecAiInfo();
+    if (info.on) {
+      return '<div class="card lec-ai-ok"><p style="margin:0"><strong>🟢 ' + esc(tr('الذكاء الاصطناعي مُفعّل وجاهز', 'L’IA est activée et prête', 'AI is active and ready')) + (info.provider ? ' — ' + esc(info.provider) : '') + '</strong></p>' +
+        '<p class="dim small" style="margin:6px 0 0">' + esc(tr('سيقرأ الذكاء الاصطناعي صفحاتك المُصوّرة تلقائياً (Vision)، ويصنّف الحصة محاضرة Cours أم TD، ويولّد ملخصات وشرائح عرض فورية من كل درس.', 'L’IA lira automatiquement vos pages photographiées (Vision), classera la séance Cours ou TD et générera résumés et diapositives instantanés.', 'AI Vision will automatically read your photographed pages, classify the session as Cours or TD, and generate instant summaries and presentation slides.')) + '</p></div>';
+    }
+    return '<div class="card lec-ai-warn"><p style="margin:0"><strong>🟡 ' + esc(tr('الذكاء الاصطناعي غير مُفعّل (الوضع الأوفلاين نشط)', 'IA non activée (mode hors-ligne actif)', 'AI not activated (offline mode active)')) + '</strong></p>' +
+      '<p class="dim small" style="margin:6px 0 0">' + esc(tr('يمكنك التصوير والتنظيم والأرشفة كاملة دون اتصال، وسيتولى OCR المحلي استخراج النص. فعّل مفتاحك الشخصي لتصنيف تلقائي أذكى وتلخيص فوري بالذكاء الاصطناعي.', 'Capture, classement et archivage fonctionnent entièrement hors-ligne ; l’OCR local extraira le texte. Activez votre clé pour un classement automatique plus intelligent et des résumés instantanés.', 'Capture, filing and archiving work fully offline with local OCR. Activate your personal key for smarter auto-classification and instant AI summaries.')) + '</p>' +
+      '<button type="button" class="btn btn-primary mt" id="lbActivate">⚡ ' + esc(tr('تفعيل الذكاء الاصطناعي الآن', 'Activer l’IA maintenant', 'Activate AI now')) + '</button></div>';
+  }
+  function openLecturesBriefing() {
+    var body = $('#lbBody');
+    if (!body) return;
+    body.innerHTML = lecAiBannerHtml() +
+      '<div class="grid3 mt">' +
+      '<div class="card lb-guide"><h4>⚡ ' + esc(tr('توجيه تلقائي للمادة ونوع الحصة', 'Routage automatique matière & type', 'Auto subject & session routing')) + '</h4><p class="dim small" style="margin:0">' + esc(tr('يكتشف تلقائياً المادة ويفصل المحاضرات (Cours) عن الأعمال الموجهة (TD) عبر المجلد النشط أو الجدول الأسبوعي أو قراءة ترويسة الصفحة بـ AI/OCR.', 'Détecte automatiquement la matière et sépare les Cours des TD via le dossier actif, l’emploi du temps ou l’en-tête lu par IA/OCR.', 'Automatically detects the subject and separates Lectures (Cours) from Tutorials (TD) via the active folder, weekly timetable, or an AI/OCR header scan.')) + '</p></div>' +
+      '<div class="card lb-guide"><h4>🔢 ' + esc(tr('ترقيم وتأريخ تلقائي مستقل', 'Numérotation & datation automatiques', 'Independent auto numbering & dating')) + '</h4><p class="dim small" style="margin:0">' + esc(tr('يمنح كل درس رقمه التسلسلي المستقل (محاضرة 01، TD 01…) ويسجل اليوم والتاريخ تلقائياً دون خلط السلاسل.', 'Attribue à chaque séance son numéro indépendant (Cours 01, TD 01…) et enregistre le jour et la date automatiquement.', 'Gives each session its own sequence number (Lecture 01, TD 01…) and records the exact day and date automatically.')) + '</p></div>' +
+      '<div class="card lb-guide"><h4>✨ ' + esc(tr('تحويل فوري بالذكاء الاصطناعي', 'Conversion instantanée par IA', 'Instant AI conversion')) + '</h4><p class="dim small" style="margin:0">' + esc(tr('يحوّل الصفحات المُصوّرة إلى نص مهيكل وملخصات أو عروض تقديمية بنقرة واحدة داخل Academia والمُعرِض.', 'Convertit les pages photographiées en texte structuré, résumés ou présentations en un clic dans Academia et le Présentateur.', 'Turns photographed pages into structured text, summaries or decks in one tap inside Academia and Presenter.')) + '</p></div>' +
+      '</div>' +
+      '<label class="check-row mt"><input type="checkbox" id="lbDontShow"><span>' + esc(tr('عدم إظهار هذه الملاحظات تلقائياً في المرات القادمة', 'Ne plus afficher ces notes automatiquement', 'Don’t show these notes automatically next time')) + '</span></label>' +
+      '<button type="button" class="btn btn-primary full mt" id="lbEnter">🚀 ' + esc(tr('دخول إلى دروسي (الوضع الأوتوماتيكي مُفعّل)', 'Entrer dans Mes cours (mode automatique activé)', 'Enter My Lectures (automatic mode on)')) + '</button>';
+    var act = $('#lbActivate');
+    if (act) act.addEventListener('click', function () {
+      lecturesPendingReturn = true;
+      closeModal('lecturesBriefingModal');
+      wireApiModal();
+      openModal('apiModal');
+    });
+    var enter = $('#lbEnter');
+    if (enter) enter.addEventListener('click', enterLectures);
+    openModal('lecturesBriefingModal');
+  }
+  function enterLectures() {
+    var cb = document.getElementById('lbDontShow');
+    if (cb && cb.checked) {
+      try { localStorage.setItem(LEC_BRIEFING_KEY, '1'); } catch (e) {}
+    }
+    lecturesGateBypass = true;
+    closeModal('lecturesBriefingModal');
+    if (currentRoute() === 'lectures') renderLectures();
+    else location.hash = '#lectures';
+  }
+  function afterModalClose(id) {
+    if (id === 'apiModal' && lecturesPendingReturn) {
+      lecturesPendingReturn = false;
+      lecturesGateBypass = true;
+      refreshApiDot();
+      if (currentRoute() === 'lectures') renderLectures();
+      else location.hash = '#lectures';
+    }
+  }
+
+  /* ── IndexedDB: lecture page binaries (photos/files), metadata in state ── */
+  var lecturesIdbPromise = null;
+  function openLecturesDB() {
+    if (lecturesIdbPromise) return lecturesIdbPromise;
+    lecturesIdbPromise = new Promise(function (resolve, reject) {
+      if (typeof indexedDB === 'undefined') { reject(new Error('IDB_UNAVAILABLE')); return; }
+      var rq;
+      try { rq = indexedDB.open('RafiqLecturesDB', 1); } catch (e) { reject(e); return; }
+      rq.onupgradeneeded = function () {
+        var db = rq.result;
+        if (db.objectStoreNames && !db.objectStoreNames.contains('pages')) db.objectStoreNames.createObjectStore('pages', { keyPath: 'id' });
+      };
+      rq.onsuccess = function () { resolve(rq.result); };
+      rq.onerror = function () { lecturesIdbPromise = null; reject(rq.error); };
+    });
+    return lecturesIdbPromise;
+  }
+  function idbPutPage(rec) {
+    return openLecturesDB().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          var rq = db.transaction('pages', 'readwrite').objectStore('pages').put(rec);
+          rq.onsuccess = function () { resolve(true); };
+          rq.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function idbGetPage(id) {
+    return openLecturesDB().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          var rq = db.transaction('pages', 'readonly').objectStore('pages').get(id);
+          rq.onsuccess = function () { resolve(rq.result || null); };
+          rq.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  function idbDeletePage(id) {
+    return openLecturesDB().then(function (db) {
+      return new Promise(function (resolve) {
+        try {
+          var rq = db.transaction('pages', 'readwrite').objectStore('pages').delete(id);
+          rq.onsuccess = function () { resolve(true); };
+          rq.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function lecOcrImage(dataUri) {
+    var prompt = tr('استخرج كل النص الظاهر في هذه الصفحة من المحاضرة أو سلسلة TD حرفياً، مع الحفاظ على العناوين والأسطر. إن وُجد مخطط فصِفه باختصار بعد النص.', 'Transcris fidèlement tout le texte visible sur cette page de cours ou de TD, titres et lignes inclus. Si un schéma existe, décris-le brièvement après le texte.', 'Transcribe ALL visible text on this lecture/TD page faithfully, preserving headings and lines. If there is a diagram, briefly describe it after the text.');
+    var canVision = !!(window.RafiqAI && window.RafiqAI.visionSupported && window.RafiqAI.visionSupported());
+    var p = canVision ? window.RafiqAI.chatVision(prompt, dataUri, 2048) : Promise.reject(new Error('VISION_OFF'));
+    return p.catch(function () { return ocrExtractText(dataUri); });
+  }
+  function lecSessionText(sess) {
+    if (sess.ocrText) return Promise.resolve(sess.ocrText);
+    var parts = [];
+    var chain = Promise.resolve();
+    sess.pages.forEach(function (pg) {
+      chain = chain.then(function () {
+        return idbGetPage(pg.id).then(function (rec) {
+          var dataUri = (rec && rec.dataUri) || pg.dataUri || '';
+          if (pg.kind === 'image' && dataUri) {
+            return lecOcrImage(dataUri).then(function (t) { parts.push(t); });
+          }
+          if (rec && rec.blob && /^text\//.test(pg.mime || '') && rec.blob.text) {
+            return rec.blob.text().then(function (t) { parts.push(t); });
+          }
+          return null;
+        }).catch(function () { return null; });
+      });
+    });
+    return chain.then(function () {
+      sess.ocrText = parts.join('\n\n');
+      saveState();
+      return sess.ocrText;
+    });
+  }
+  function lecExtractiveSummary(text) {
+    var lines = String(text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 25; });
+    return lines.slice(0, 6).join('\n');
+  }
+  function lecClassifyText(txt) {
+    var t = String(txt || '').toLowerCase();
+    if (/(أعمال موجهة|اعمال موجهة|أعمال موجّهة|travaux dirigés|travaux diriges|\btd\b|سلسلة تمارين|serie d|تمارين)/.test(t)) return 'td';
+    if (/(محاضرة|cours\b|مقرر|درس|leçon|lecture)/.test(t)) return 'cours';
+    return null;
+  }
+
+  /* ── دروسي branch rendering ────────────────────────────────────────────── */
+  function renderLectures() {
+    var root = $('#lecturesRoot');
+    if (!root) return;
+    var t = lecTotals();
+    var info = lecAiInfo();
+    root.innerHTML =
+      '<div class="page-head"><h1>' + esc(tr('📚 دروسي', '📚 Mes cours', '📚 My Lectures')) + '</h1>' +
+      '<p>' + esc(tr('محاضرات وTD وTP لكل مادة في مجلدات مستقلة — تصوير ذكي، ترقيم تلقائي، وأرشفة دون اتصال في IndexedDB.', 'Cours, TD et TP par matière dans des dossiers séparés — capture intelligente, numérotation auto, archivage hors-ligne IndexedDB.', 'Lectures, tutorials & labs per subject in separate folders — smart capture, auto numbering, offline IndexedDB archiving.')) + '</p></div>' +
+      '<div class="card"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap">' +
+      '<div class="row gap"><button type="button" class="btn btn-glass" id="lecBriefBtn">ℹ️ ' + esc(tr('ملاحظات وحالة AI', 'Notes & état IA', 'Notes & AI status')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="lecNewSubject">+ ' + esc(tr('مادة جديدة', 'Nouvelle matière', 'New subject')) + '</button>' +
+      '<button type="button" class="btn btn-glass" id="lecQuickAdd">📷 ' + esc(tr('إضافة درس / TD', 'Ajouter cours / TD', 'Add lecture / TD')) + '</button></div>' +
+      '<span class="dim small"><span class="ai-dot-live' + (info.on ? '' : ' ai-dot-off') + '" aria-hidden="true"></span> ' + esc(info.on ? (tr('الذكاء الاصطناعي مفعّل', 'IA activée', 'AI active') + (info.provider ? ' — ' + info.provider : '')) : tr('الوضع الأوفلاين (OCR محلي)', 'Mode hors-ligne (OCR local)', 'Offline mode (local OCR)')) + '</span>' +
+      '</div>' +
+      '<div class="row gap mt"><span class="pill">' + esc(t.subjects + ' ' + tr('مواد', 'matières', 'subjects')) + '</span><span class="pill ok">' + esc(t.cours + ' ' + tr('محاضرات', 'cours', 'lectures')) + '</span><span class="pill warn">' + esc(t.td + ' TD') + '</span>' + (t.tp ? '<span class="pill">' + esc(t.tp + ' TP') + '</span>' : '') + '</div>' +
+      '<div class="search-wrap mt"><input id="lecSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث في دروسي بالعنوان أو المادة…', 'Rechercher dans Mes cours (titre/matière)…', 'Search My Lectures by title/subject…')) + '" value="' + esc(lecQuery) + '"></div>' +
+      '</div>' +
+      '<div id="lecBody">' + lecBodyHtml() + '</div>';
+    var briefBtn = $('#lecBriefBtn');
+    if (briefBtn) briefBtn.addEventListener('click', function () { openLecturesBriefing(); });
+    var newSubBtn = $('#lecNewSubject');
+    if (newSubBtn) newSubBtn.addEventListener('click', function () { openLectureSubjectForm(null); });
+    var quickAdd = $('#lecQuickAdd');
+    if (quickAdd) quickAdd.addEventListener('click', function () {
+      openLectureUpload({
+        subjectId: lecturesView ? lecturesView.subjectId : null,
+        type: lecturesView ? lecturesView.tab : 'cours',
+      });
+    });
+    var ls = $('#lecSearch');
+    if (ls) {
+      attachSearchSpinner(ls);
+      ls.addEventListener('input', function () { lecQuery = this.value; refreshLecBody(); });
+    }
+    wireLecBody(root);
+  }
+  function refreshLecBody() {
+    var b = $('#lecBody');
+    if (!b) { renderLectures(); return; }
+    b.innerHTML = lecBodyHtml();
+    wireLecBody(b);
+  }
+  function lecBodyHtml() {
+    return lecturesView ? lecSubjectViewHtml() : lecGridHtml();
+  }
+  function lecGridHtml() {
+    var subs = lecSubjects();
+    var q = (lecQuery || '').trim().toLowerCase();
+    if (q) {
+      subs = subs.filter(function (s) {
+        if ((s.name || '').toLowerCase().indexOf(q) >= 0) return true;
+        return lecSessions().some(function (x) { return x.subjectId === s.id && (x.title || '').toLowerCase().indexOf(q) >= 0; });
+      });
+    }
+    if (!lecSubjects().length) {
+      return '<div class="card mt"><h3>' + esc(tr('لا مواد بعد', 'Aucune matière pour l’instant', 'No subjects yet')) + '</h3>' +
+        '<p class="dim">' + esc(tr('أنشئ أول مجلد مادة لتنظيم محاضراتك وأعمالك الموجهة TD والتطبيقية TP منفصلة تماماً لكل مادة.', 'Crée ton premier dossier de matière pour organiser Cours, TD et TP séparément par matière.', 'Create your first subject folder to keep Cours, TD and TP completely separate per subject.')) + '</p>' +
+        '<button type="button" class="btn btn-primary" id="lecEmptyNew">+ ' + esc(tr('مادة جديدة', 'Nouvelle matière', 'New subject')) + '</button></div>';
+    }
+    if (!subs.length) return '<p class="dim mt">' + esc(tr('لا نتائج مطابقة للبحث', 'Aucun résultat', 'No matches')) + '</p>';
+    return '<div class="grid3 mt">' + subs.map(function (s) {
+      var c = lecCounts(s.id);
+      var sched = (s.schedule || []).map(function (e) { return lecDayName(e.day) + ' ' + (e.time || '') + ' (' + lecTypeShort(e.type) + ')'; }).join(' • ');
+      return '<div class="card lec-subj-card"><div class="row gap" style="justify-content:space-between;align-items:start"><h3 style="margin:0">' + esc(s.name) + '</h3><span class="pill">' + esc(s.semester || 'S1') + '</span></div>' +
+        '<p class="dim small mt">' + esc(c.cours + ' ' + tr('محاضرات', 'cours', 'lectures') + ' • ' + c.td + ' TD' + (c.tp ? ' • ' + c.tp + ' TP' : '')) + '</p>' +
+        (sched ? '<p class="dim small">' + esc(sched) + '</p>' : '') +
+        '<div class="row gap mt"><button type="button" class="btn btn-primary" data-lec-open="' + s.id + '">' + esc(tr('فتح المجلد', 'Ouvrir le dossier', 'Open folder')) + '</button>' +
+        '<button type="button" class="btn btn-glass" data-lec-add="' + s.id + '">📷 ' + esc(tr('إضافة درس / TD', 'Ajouter cours / TD', 'Add lecture / TD')) + '</button></div>' +
+        '<div class="row gap mt"><button type="button" class="btn btn-glass" data-lec-edit="' + s.id + '">✎ ' + esc(tr('تعديل', 'Modifier', 'Edit')) + '</button>' +
+        '<button type="button" class="btn btn-danger" data-lec-del="' + s.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div></div>';
+    }).join('') + '</div>';
+  }
+  function lecSubjectViewHtml() {
+    var subj = lecturesView ? lecSubjectById(lecturesView.subjectId) : null;
+    if (!subj) { lecturesView = null; return lecGridHtml(); }
+    var c = lecCounts(subj.id);
+    var tab = lecturesView.tab || 'cours';
+    if (tab === 'tp' && !c.tp) tab = 'cours';
+    lecturesView.tab = tab;
+    var tabs =
+      '<button type="button" class="btn ' + (tab === 'cours' ? 'btn-primary' : 'btn-glass') + '" data-lectab="cours">📖 ' + esc(tr('المحاضرات', 'Cours', 'Lectures')) + ' (' + c.cours + ')</button>' +
+      '<button type="button" class="btn ' + (tab === 'td' ? 'btn-primary' : 'btn-glass') + '" data-lectab="td">✍️ ' + esc(tr('الأعمال الموجهة', 'Travaux dirigés', 'Tutorials')) + ' (TD) (' + c.td + ')</button>' +
+      ((c.tp > 0 || tab === 'tp') ? '<button type="button" class="btn ' + (tab === 'tp' ? 'btn-primary' : 'btn-glass') + '" data-lectab="tp">🔬 ' + esc(tr('الأعمال التطبيقية', 'Travaux pratiques', 'Labs')) + ' (TP) (' + c.tp + ')</button>' : '');
+    var q = (lecQuery || '').trim().toLowerCase();
+    var items = lecSessions().filter(function (x) {
+      return x.subjectId === subj.id && x.type === tab && (!q || (x.title || '').toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return a.num - b.num; });
+    var list = items.length ? items.map(function (x) {
+      return '<div class="card mt"><div class="row gap" style="justify-content:space-between;align-items:start"><h4 style="margin:0">' + esc(x.title) + '</h4><span class="pill">' + esc(lecTypeShort(x.type) + ' ' + lecPad(x.num)) + '</span></div>' +
+        '<p class="dim small mt">' + esc(lecDayName(x.dayIdx) + ' • ' + lecFmtDate(x.date) + ' • ' + x.pages.length + ' ' + tr('صفحة', 'pages', 'pages') + (x.ocrText ? ' • OCR ✓' : '')) + (x.notes ? '<br>' + esc(x.notes) : '') + '</p>' +
+        '<div class="row gap mt"><button type="button" class="btn btn-glass" data-lec-view="' + x.id + '">👁 ' + esc(tr('المعرض', 'Galerie', 'Gallery')) + '</button>' +
+        '<button type="button" class="btn btn-glass" data-lec-ocr="' + x.id + '">' + esc(tr('استخراج النص (OCR)', 'Extraire le texte (OCR)', 'Extract text (OCR)')) + '</button>' +
+        '<button type="button" class="btn btn-primary" data-lec-ai="' + x.id + '">✨ ' + esc(tr('تلخيص / شرائح بالذكاء الاصطناعي', 'Résumé / diapos par IA', 'Summarize / slides by AI')) + '</button>' +
+        '<button type="button" class="btn btn-danger" data-lec-delsess="' + x.id + '" aria-label="🗑">🗑</button></div>' +
+        '<div id="lecOut-' + x.id + '"></div></div>';
+    }).join('') : '<p class="dim mt">' + esc(tr('لا عناصر في هذا القسم بعد — صوّر أول درس الآن 📷', 'Rien ici pour l’instant — photographie ton premier cours 📷', 'Nothing here yet — photograph your first lesson 📷')) + '</p>';
+    return '<div class="card mt"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><div class="row gap" style="align-items:center"><button type="button" class="btn btn-glass" id="lecBack">← ' + esc(tr('كل المواد', 'Toutes les matières', 'All subjects')) + '</button><h2 style="margin:0">' + esc(subj.name) + '</h2><span class="pill">' + esc(subj.semester || 'S1') + '</span></div>' +
+      '<button type="button" class="btn btn-primary" id="lecAddInTab">📷 ' + esc(tr('إضافة', 'Ajouter', 'Add')) + ' ' + esc(tab === 'td' ? 'TD' : (tab === 'tp' ? 'TP' : tr('محاضرة', 'cours', 'lecture'))) + '</button></div>' +
+      '<div class="lec-tabs">' + tabs + '</div>' + list + '</div>';
+  }
+  function wireLecBody(scope) {
+    if (!scope) return;
+    var emptyNew = scope.querySelector('#lecEmptyNew');
+    if (emptyNew) emptyNew.addEventListener('click', function () { openLectureSubjectForm(null); });
+    $$('[data-lec-open]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        lecturesView = { subjectId: b.getAttribute('data-lec-open'), tab: 'cours' };
+        refreshLecBody();
+      });
+    });
+    $$('[data-lec-add]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-add');
+        openLectureUpload({ subjectId: sid, type: (lecturesView && lecturesView.subjectId === sid) ? lecturesView.tab : 'cours' });
+      });
+    });
+    $$('[data-lec-edit]', scope).forEach(function (b) {
+      b.addEventListener('click', function () { openLectureSubjectForm(b.getAttribute('data-lec-edit')); });
+    });
+    $$('[data-lec-del]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-del');
+        var subj = lecSubjectById(sid);
+        if (!subj || !confirm(tr('حذف المادة وكل دروسها نهائياً؟', 'Supprimer la matière et tous ses cours définitivement ?', 'Delete this subject and all its lessons permanently?'))) return;
+        var gone = lecSessions().filter(function (x) { return x.subjectId === sid; });
+        gone.forEach(function (x) { x.pages.forEach(function (pg) { idbDeletePage(pg.id); }); });
+        state.lectures.sessions = lecSessions().filter(function (x) { return x.subjectId !== sid; });
+        state.lectures.subjects = lecSubjects().filter(function (x) { return x.id !== sid; });
+        if (lecturesView && lecturesView.subjectId === sid) lecturesView = null;
+        saveState(); renderLectures();
+        toast(tr('حُذفت المادة ✓', 'Matière supprimée ✓', 'Subject deleted ✓'), 'ok');
+      });
+    });
+    var back = scope.querySelector('#lecBack');
+    if (back) back.addEventListener('click', function () { lecturesView = null; refreshLecBody(); });
+    var addTab = scope.querySelector('#lecAddInTab');
+    if (addTab && lecturesView) addTab.addEventListener('click', function () {
+      openLectureUpload({ subjectId: lecturesView.subjectId, type: lecturesView.tab || 'cours' });
+    });
+    $$('[data-lectab]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (lecturesView) lecturesView.tab = b.getAttribute('data-lectab');
+        refreshLecBody();
+      });
+    });
+    $$('[data-lec-view]', scope).forEach(function (b) {
+      b.addEventListener('click', function () { openLectureGallery(b.getAttribute('data-lec-view')); });
+    });
+    $$('[data-lec-ocr]', scope).forEach(function (b) {
+      b.addEventListener('click', function () { lecOcrSession(b.getAttribute('data-lec-ocr')); });
+    });
+    $$('[data-lec-ai]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-ai');
+        lecAiSession(sid, document.getElementById('lecOut-' + sid));
+      });
+    });
+    $$('[data-lec-delsess]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-delsess');
+        var sess = lecSessionById(sid);
+        if (!sess || !confirm(tr('حذف هذا الدرس نهائياً؟', 'Supprimer cette séance définitivement ?', 'Delete this session permanently?'))) return;
+        sess.pages.forEach(function (pg) { idbDeletePage(pg.id); });
+        state.lectures.sessions = lecSessions().filter(function (x) { return x.id !== sid; });
+        saveState(); refreshLecBody();
+        toast(tr('حُذف الدرس ✓', 'Séance supprimée ✓', 'Session deleted ✓'), 'ok');
+      });
+    });
+  }
+  function lecOcrSession(sessId) {
+    var sess = lecSessionById(sessId);
+    if (!sess) return;
+    var out = document.getElementById('lecOut-' + sessId);
+    if (out) out.innerHTML = '<p class="dim small mt">' + esc(tr('جارٍ استخراج النص من الصفحات…', 'Extraction du texte des pages…', 'Extracting text from pages…')) + '</p>';
+    lecSessionText(sess).then(function (txt) {
+      if (out) out.innerHTML = '<div class="card mt"><h4>' + esc(tr('النص المستخرج', 'Texte extrait', 'Extracted text')) + '</h4><p style="white-space:pre-wrap">' + esc(txt || tr('لم يُستخرج أي نص — جرّب صورة أوضح', 'Aucun texte extrait — essaie une image plus nette', 'No text extracted — try a clearer photo')) + '</p></div>';
+    }).catch(function () {
+      if (out) out.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر استخراج النص', 'Échec de l’extraction', 'Extraction failed')) + '</p>';
+    });
+  }
+  function lecAiSession(sessId, outEl) {
+    var sess = lecSessionById(sessId);
+    if (!sess || !outEl) return;
+    outEl.innerHTML = '<p class="dim small mt">' + esc(tr('جارٍ التحليل…', 'Analyse en cours…', 'Analyzing…')) + '</p>';
+    lecSessionText(sess).then(function (text) {
+      if (!text) {
+        outEl.innerHTML = '<p class="dim small mt">' + esc(tr('لم يُستخرج نص من الصفحات بعد — اضغط «استخراج النص» أولاً', 'Aucun texte extrait — utilise d’abord « Extraire le texte »', 'No text extracted yet — press “Extract text” first')) + '</p>';
+        return;
+      }
+      function done(summary) {
+        outEl.innerHTML = '<div class="card mt"><h4>' + esc(tr('ملخص ذكي', 'Résumé intelligent', 'Smart summary')) + '</h4><p style="white-space:pre-wrap">' + esc(summary) + '</p>' +
+          '<div class="row gap"><button type="button" class="btn btn-glass" data-lec-bridge-ac>📚 ' + esc(tr('فتح في الأكاديميا', 'Ouvrir dans Academia', 'Open in Academia')) + '</button>' +
+          '<button type="button" class="btn btn-primary" data-lec-bridge-pres>🎞️ ' + esc(tr('تحويل إلى شرائح في المُعرِض', 'Convertir en diapos (Présentateur)', 'Convert to slides (Presenter)')) + '</button></div></div>';
+        var ba = outEl.querySelector('[data-lec-bridge-ac]');
+        var bp = outEl.querySelector('[data-lec-bridge-pres]');
+        if (ba) ba.addEventListener('click', function () {
+          location.hash = '#academia';
+          setTimeout(function () {
+            var ta = $('#acLecture');
+            if (ta) { ta.value = text; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+          }, 300);
+        });
+        if (bp) bp.addEventListener('click', function () {
+          createDeckFromText('📚 ' + sess.title, summary);
+          location.hash = '#presenter';
+        });
+      }
+      if (aiReady()) {
+        var prompt = tr('لخّص هذا الدرس في نقاط واضحة ومنظمة مع الحفاظ على المصطلحات والرموز:\n\n', 'Résume ce cours en points clairs et structurés en préservant les termes et symboles :\n\n', 'Summarize this lesson in clear structured points, preserving terminology and symbols:\n\n') + text.slice(0, 12000);
+        window.RafiqAI.chat([{ role: 'user', content: prompt }]).then(done).catch(function () { done(lecExtractiveSummary(text)); });
+      } else {
+        done(lecExtractiveSummary(text));
+      }
+    }).catch(function () {
+      outEl.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر التحليل', 'Échec de l’analyse', 'Analysis failed')) + '</p>';
+    });
+  }
+  function openLectureGallery(sessId) {
+    var sess = lecSessionById(sessId);
+    if (!sess) return;
+    var body = $('#lgalBody');
+    if (!body) return;
+    var idx = 0;
+    body.innerHTML = '<p class="dim small" style="margin-top:0">' + esc(sess.title) + '</p><div id="galStage" class="mt"></div>' +
+      '<div class="row gap mt" style="align-items:center;justify-content:center"><button type="button" class="btn btn-glass" id="galPrev">‹</button><span id="galCount" class="dim"></span><button type="button" class="btn btn-glass" id="galNext">›</button></div>' +
+      '<div id="galText"></div>';
+    openModal('lectureGalleryModal');
+    var urls = [];
+    var chain = Promise.resolve();
+    sess.pages.forEach(function (pg, i) {
+      chain = chain.then(function () {
+        return idbGetPage(pg.id).then(function (rec) {
+          if (rec && rec.blob) {
+            urls[i] = URL.createObjectURL(rec.blob);
+            if (/^text\//.test(pg.mime || '') && rec.blob.text) {
+              return rec.blob.text().then(function (t) {
+                var gt = document.getElementById('galText');
+                if (gt && i === idx) gt.innerHTML = '<div class="card mt"><h4>' + esc(tr('محتوى الملف', 'Contenu du fichier', 'File content')) + '</h4><p style="white-space:pre-wrap">' + esc(t) + '</p></div>';
+              }).catch(function () { return null; });
+            }
+          } else if (rec && rec.dataUri) urls[i] = rec.dataUri;
+          else if (pg.dataUri) urls[i] = pg.dataUri;
+          return null;
+        }).catch(function () { return null; });
+      });
+    });
+    chain.then(function () {
+      function show(k) {
+        idx = Math.max(0, Math.min(sess.pages.length - 1, k));
+        var pg = sess.pages[idx];
+        var stage = document.getElementById('galStage');
+        var cnt = document.getElementById('galCount');
+        if (!stage || !pg) return;
+        if (pg.kind === 'image' && urls[idx]) {
+          stage.innerHTML = '<img class="gal-img" src="' + urls[idx] + '" alt="">';
+        } else {
+          stage.innerHTML = '<div class="card"><p style="margin:0">📎 ' + esc(pg.name) + ' <span class="dim small">(' + Math.max(1, Math.round((pg.size || 0) / 1024)) + ' KB)</span></p>' +
+            (urls[idx] ? '<p class="mt"><a class="btn btn-glass" href="' + urls[idx] + '" download="' + esc(pg.name) + '">' + esc(tr('تنزيل الملف', 'Télécharger le fichier', 'Download file')) + '</a></p>' : '') + '</div>';
+        }
+        if (cnt) cnt.textContent = (idx + 1) + ' / ' + sess.pages.length;
+      }
+      var pv = document.getElementById('galPrev'), nx = document.getElementById('galNext');
+      if (pv) pv.addEventListener('click', function () { show(idx - 1); });
+      if (nx) nx.addEventListener('click', function () { show(idx + 1); });
+      show(0);
+    });
+  }
+
+  /* ── Subject form (create/edit + weekly schedule) ──────────────────────── */
+  var lecEditId = null;
+  function openLectureSubjectForm(editId) {
+    lecEditId = editId || null;
+    var subj = editId ? lecSubjectById(editId) : null;
+    var body = $('#lsubjBody');
+    if (!body) return;
+    var sch = subj && subj.schedule && subj.schedule.length ? subj.schedule.map(function (e) { return { day: +e.day, time: e.time || '08:00', type: e.type || 'cours' }; }) : [{ day: 1, time: '08:00', type: 'cours' }];
+    body.innerHTML =
+      '<div class="form-grid">' +
+      '<label><span>' + esc(tr('اسم المادة', 'Matière', 'Subject name')) + '</span><input id="lsName" class="glass-input" value="' + esc(subj ? subj.name : '') + '" placeholder="' + esc(tr('مثال: الرياضيات', 'Ex : Mathématiques', 'e.g. Mathematics')) + '"></label>' +
+      '<label><span>' + esc(tr('السداسي', 'Semestre', 'Semester')) + '</span><select id="lsSemester" class="glass-input"><option value="S1"' + (subj && subj.semester === 'S2' ? '' : ' selected') + '>S1</option><option value="S2"' + (subj && subj.semester === 'S2' ? ' selected' : '') + '>S2</option></select></label>' +
+      '</div>' +
+      '<h4 class="mt">' + esc(tr('الجدول الأسبوعي (اختياري — للتوجيه التلقائي في الوضع Auto)', 'Emploi du temps hebdomadaire (optionnel — routage auto)', 'Weekly timetable (optional — Auto routing)')) + '</h4>' +
+      '<div id="lsSched"></div>' +
+      '<button type="button" class="btn btn-glass mt" id="lsAddRow">+ ' + esc(tr('إضافة حصة', 'Ajouter une séance', 'Add session slot')) + '</button>' +
+      '<div class="row gap mt"><button type="button" class="btn btn-primary" id="lsSave">' + esc(tr('حفظ المادة', 'Enregistrer la matière', 'Save subject')) + '</button></div>';
+    var schedBox = $('#lsSched');
+    function rowHtml(r) {
+      return '<div class="sched-row mt"><label><span>' + esc(tr('اليوم', 'Jour', 'Day')) + '</span><select class="glass-input ls-day">' +
+        LEC_DAY_IDX.map(function (d) { return '<option value="' + d + '"' + (+r.day === d ? ' selected' : '') + '>' + esc(lecDayName(d)) + '</option>'; }).join('') + '</select></label>' +
+        '<label><span>' + esc(tr('الوقت', 'Heure', 'Time')) + '</span><input type="time" class="glass-input ls-time" value="' + esc(r.time || '08:00') + '"></label>' +
+        '<label><span>' + esc(tr('النوع', 'Type', 'Type')) + '</span><select class="glass-input ls-type">' +
+        '<option value="cours"' + (r.type === 'cours' ? ' selected' : '') + '>' + esc(tr('محاضرة', 'Cours', 'Lecture')) + '</option>' +
+        '<option value="td"' + (r.type === 'td' ? ' selected' : '') + '>TD</option>' +
+        '<option value="tp"' + (r.type === 'tp' ? ' selected' : '') + '>TP</option></select></label>' +
+        '<button type="button" class="btn btn-danger ls-row-del" aria-label="✕">✕</button></div>';
+    }
+    function collectSch() {
+      return $$('#lsSched .sched-row').map(function (row) {
+        return {
+          day: +row.querySelector('.ls-day').value,
+          time: row.querySelector('.ls-time').value || '',
+          type: row.querySelector('.ls-type').value,
+        };
+      });
+    }
+    function renderRows() {
+      schedBox.innerHTML = sch.map(rowHtml).join('');
+      $$('#lsSched .ls-row-del').forEach(function (b, i) {
+        b.addEventListener('click', function () { sch = collectSch(); sch.splice(i, 1); renderRows(); });
+      });
+    }
+    renderRows();
+    var addRow = $('#lsAddRow');
+    if (addRow) addRow.addEventListener('click', function () { sch = collectSch(); sch.push({ day: 1, time: '08:00', type: 'cours' }); renderRows(); });
+    var saveBtn = $('#lsSave');
+    if (saveBtn) saveBtn.addEventListener('click', function () {
+      var name = $('#lsName').value.trim();
+      if (!name) { toast(tr('اسم المادة مطلوب', 'Nom de la matière requis', 'Subject name required'), 'err'); return; }
+      var data = { name: name, semester: $('#lsSemester').value, schedule: collectSch() };
+      if (lecEditId) {
+        var t2 = lecSubjectById(lecEditId);
+        if (t2) Object.assign(t2, data);
+      } else {
+        lecSubjects().push(Object.assign({ id: uid('sub'), createdAt: Date.now() }, data));
+      }
+      saveState();
+      closeModal('lectureSubjectModal');
+      renderLectures();
+      toast(tr('حُفظت المادة ✓', 'Matière enregistrée ✓', 'Subject saved ✓'), 'ok');
+    });
+    openModal('lectureSubjectModal');
+    setTimeout(function () { var n = $('#lsName'); if (n) n.focus(); }, 30);
+  }
+
+  /* ── Smart upload modal: Auto ⚡ vs Manual ✍️ ──────────────────────────── */
+  var luMode = 'auto';
+  var luCtx = { subjectId: null, type: 'cours' };
+  var luPending = [];
+  function openLectureUpload(ctx) {
+    ctx = ctx || {};
+    luCtx = { subjectId: ctx.subjectId || null, type: ctx.type || 'cours' };
+    luMode = 'auto';
+    luPending = [];
+    renderLuBody();
+    openModal('lectureUploadModal');
+  }
+  function refreshLuAutoLabels() {
+    var res = lecResolveAuto(luCtx.subjectId, luCtx.type);
+    var sEl = document.getElementById('luAutoSubject');
+    var tEl = document.getElementById('luAutoType');
+    var nEl = document.getElementById('luAutoNum');
+    var wEl = document.getElementById('luAutoWhen');
+    var tiEl = document.getElementById('luAutoTitle');
+    if (!res.subject) {
+      if (sEl) sEl.textContent = tr('— أنشئ مادة أولاً من الوضع اليدوي —', '— crée d’abord une matière (mode manuel) —', '— create a subject first (Manual mode) —');
+      if (tEl) tEl.textContent = '';
+      if (nEl) nEl.textContent = '';
+      if (wEl) wEl.textContent = '';
+      return;
+    }
+    var num = lecNextNum(res.subject.id, res.type);
+    var today = new Date();
+    if (sEl) sEl.textContent = res.subject.name + ' (' + (res.subject.semester || 'S1') + ')';
+    if (tEl) tEl.textContent = lecTypeLabel(res.type);
+    if (nEl) nEl.textContent = tr('رقم الحصة التالي: ', 'Prochaine séance : ', 'Next number: ') + lecTypeShort(res.type) + ' ' + lecPad(num);
+    if (wEl) wEl.textContent = lecDayName(today.getDay()) + ' • ' + lecFmtDate(lecTodayIso());
+    if (tiEl) tiEl.value = lecAutoTitle(res.subject, res.type, num, lecTodayIso());
+  }
+  function applyLuMode() {
+    var autoBtn = document.getElementById('luModeAuto');
+    var manBtn = document.getElementById('luModeManual');
+    var autoPanel = document.getElementById('luAutoPanel');
+    var manPanel = document.getElementById('luManualPanel');
+    if (autoBtn) autoBtn.className = 'btn lu-mode-btn' + (luMode === 'auto' ? ' btn-primary' : ' btn-glass');
+    if (manBtn) manBtn.className = 'btn lu-mode-btn' + (luMode === 'manual' ? ' btn-primary' : ' btn-glass');
+    if (autoPanel) autoPanel.hidden = luMode !== 'auto';
+    if (manPanel) manPanel.hidden = luMode !== 'manual';
+  }
+  function luManualSubjectId() {
+    var sel = document.getElementById('luSubjectSel');
+    return sel ? sel.value : null;
+  }
+  function luRefreshManualNum() {
+    var numIn = document.getElementById('luNum');
+    var typeSel = document.getElementById('luTypeSel');
+    if (!numIn || !typeSel) return;
+    var sid = luManualSubjectId();
+    if (sid && sid !== '__new__') numIn.value = lecNextNum(sid, typeSel.value);
+  }
+  function renderLuBody() {
+    var body = $('#luBody');
+    if (!body) return;
+    var subs = lecSubjects();
+    var subjOptions = subs.map(function (s) {
+      return '<option value="' + s.id + '">' + esc(s.name) + ' (' + esc(s.semester || 'S1') + ')</option>';
+    }).join('') + '<option value="__new__">+ ' + esc(tr('مادة جديدة…', 'Nouvelle matière…', 'New subject…')) + '</option>';
+    var res0 = lecResolveAuto(luCtx.subjectId, luCtx.type);
+    body.innerHTML =
+      '<div class="mode-switch" role="group" aria-label="mode">' +
+      '<button type="button" class="btn lu-mode-btn btn-primary" id="luModeAuto">⚡ ' + esc(tr('الوضع الأوتوماتيكي (Auto)', 'Mode automatique (Auto)', 'Automatic mode (Auto)')) + '</button>' +
+      '<button type="button" class="btn lu-mode-btn btn-glass" id="luModeManual">✍️ ' + esc(tr('الوضع اليدوي (Manual)', 'Mode manuel (Manual)', 'Manual mode')) + '</button></div>' +
+      '<div id="luAutoPanel" class="mt">' +
+      '<p class="dim small" style="margin:0">⚡ ' + esc(tr('المادة: ', 'Matière : ', 'Subject: ')) + '<strong id="luAutoSubject">—</strong> • <strong id="luAutoType"></strong></p>' +
+      '<p class="dim small" style="margin:4px 0 0"><span id="luAutoNum"></span> • <span id="luAutoWhen"></span></p>' +
+      '<label class="mt"><span>' + esc(tr('العنوان (تلقائي — قابل للتعديل)', 'Titre (auto — modifiable)', 'Title (auto — editable)')) + '</span><input id="luAutoTitle" class="glass-input"></label>' +
+      '<p class="dim small mt">' + esc(tr('في Auto: تُوجَّه الحصة للمجلد والقسم النشطين أو الجدول الأسبوعي، وتُفحص ترويسة أول صفحة بـ AI/OCR لتصنيف Cours/TD، مع ترقيم وتأريخ مستقل تلقائياً.', 'En Auto : la séance est routée vers le dossier/onglet actif ou l’emploi du temps, et l’en-tête de la première page est analysée (IA/OCR) pour classer Cours/TD, avec numérotation et date automatiques.', 'In Auto: the session routes to the active folder/tab or weekly timetable, the first-page header is scanned by AI/OCR to classify Cours/TD, with independent auto numbering and dating.')) + '</p>' +
+      '</div>' +
+      '<div id="luManualPanel" class="mt" hidden>' +
+      '<div class="form-grid">' +
+      '<label><span>' + esc(tr('المادة', 'Matière', 'Subject')) + '</span><select id="luSubjectSel" class="glass-input">' + subjOptions + '</select></label>' +
+      '<label id="luNewSubjectWrap" hidden><span>' + esc(tr('اسم المادة الجديدة', 'Nom de la nouvelle matière', 'New subject name')) + '</span><input id="luNewSubject" class="glass-input"></label>' +
+      '<label><span>' + esc(tr('نوع الحصة', 'Type de séance', 'Session type')) + '</span><select id="luTypeSel" class="glass-input">' +
+      '<option value="cours">' + esc(tr('محاضرة (Cours)', 'Cours', 'Lecture (Cours)')) + '</option>' +
+      '<option value="td">' + esc(tr('أعمال موجهة (TD)', 'Travaux dirigés (TD)', 'Tutorial (TD)')) + '</option>' +
+      '<option value="tp">' + esc(tr('أعمال تطبيقية (TP)', 'Travaux pratiques (TP)', 'Lab (TP)')) + '</option></select></label>' +
+      '<label><span>' + esc(tr('اسم المحاضرة / السلسلة', 'Titre de la séance / série', 'Lecture / series title')) + '</span><input id="luTitle" class="glass-input" placeholder="' + esc(tr('مثال: سلسلة الدوال 1', 'Ex : série de fonctions 1', 'e.g. Functions series 1')) + '"></label>' +
+      '<label><span>' + esc(tr('الرقم', 'Numéro', 'Number')) + '</span><input id="luNum" type="number" min="1" class="glass-input"></label>' +
+      '<label><span>' + esc(tr('الفصل / السداسي', 'Semestre', 'Semester')) + '</span><select id="luSemester" class="glass-input"><option value="S1">S1</option><option value="S2">S2</option></select></label>' +
+      '<label><span>' + esc(tr('التاريخ', 'Date', 'Date')) + '</span><input id="luDate" type="date" class="glass-input"></label>' +
+      '</div></div>' +
+      '<label class="mt"><span>' + esc(tr('ملاحظات (اختياري)', 'Notes (optionnel)', 'Notes (optional)')) + '</span><textarea id="luNotes" class="glass-input" rows="2"></textarea></label>' +
+      '<div class="row gap mt"><button type="button" class="btn btn-glass" id="luPick">📷 ' + esc(tr('تصوير / رفع صور أو ملفات', 'Photo / import de fichiers', 'Photo / upload files')) + '</button>' +
+      '<input type="file" id="luFiles" accept="image/*,.pdf,.doc,.docx,.txt" multiple capture="environment" hidden></div>' +
+      '<div id="luPreviews"></div>' +
+      '<div class="row gap mt"><button type="button" class="btn btn-primary" id="luSave">💾 ' + esc(tr('حفظ في دروسي', 'Enregistrer dans Mes cours', 'Save to My Lectures')) + '</button></div>';
+    var modeAuto = $('#luModeAuto'), modeMan = $('#luModeManual');
+    if (modeAuto) modeAuto.addEventListener('click', function () { luMode = 'auto'; applyLuMode(); refreshLuAutoLabels(); });
+    if (modeMan) modeMan.addEventListener('click', function () { luMode = 'manual'; applyLuMode(); luRefreshManualNum(); if (res0.subject) { var ss = $('#luSubjectSel'); if (ss) ss.value = res0.subject.id; } });
+    var subjSel = $('#luSubjectSel');
+    if (subjSel) {
+      if (res0.subject) subjSel.value = res0.subject.id;
+      subjSel.addEventListener('change', function () {
+        var wrap = $('#luNewSubjectWrap');
+        if (wrap) wrap.hidden = this.value !== '__new__';
+        luRefreshManualNum();
+      });
+    }
+    var typeSel = $('#luTypeSel');
+    if (typeSel) {
+      typeSel.value = luCtx.type || 'cours';
+      typeSel.addEventListener('change', luRefreshManualNum);
+    }
+    var dateIn = $('#luDate');
+    if (dateIn) dateIn.value = lecTodayIso();
+    var luIn = $('#luFiles');
+    var pickBtn = $('#luPick');
+    if (pickBtn && luIn) pickBtn.addEventListener('click', function () { luIn.click(); });
+    if (luIn) luIn.addEventListener('change', function () {
+      var files = Array.prototype.slice.call(luIn.files || []);
+      luIn.value = '';
+      files.forEach(function (f) { luAddFile(f); });
+    });
+    var saveBtn = $('#luSave');
+    if (saveBtn) saveBtn.addEventListener('click', luSave);
+    applyLuMode();
+    refreshLuAutoLabels();
+    renderLuPreviews();
+  }
+  function renderLuPreviews() {
+    var box = $('#luPreviews');
+    if (!box) return;
+    var badge = '<span class="upload-badge ok">✅ ' + esc(tr('تم رفع الصورة/الملف بنجاح', 'Image/fichier importé avec succès', 'Image/file uploaded successfully')) + '</span>';
+    box.innerHTML = luPending.length
+      ? '<div class="lu-previews">' + luPending.map(function (p, i) {
+          if (p.kind === 'image') {
+            return '<div class="lu-prev"><img class="lu-thumb" src="' + p.meta.dataUri + '" alt="">' + badge +
+              '<span class="dim small">' + esc(p.meta.w + '×' + p.meta.h + ' • ' + imgSizeKb(p.meta.dataUri) + ' KB') + '</span>' +
+              '<button type="button" class="btn btn-danger" data-lu-rm="' + i + '" aria-label="✕">✕</button></div>';
+          }
+          return '<div class="lu-prev lu-file-chip"><span>📎 ' + esc(p.name) + '</span>' + badge +
+            '<span class="dim small">' + esc(Math.max(1, Math.round((p.size || 0) / 1024)) + ' KB') + '</span>' +
+            '<button type="button" class="btn btn-danger" data-lu-rm="' + i + '" aria-label="✕">✕</button></div>';
+        }).join('') + '</div>'
+      : '';
+    $$('#luPreviews [data-lu-rm]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        luPending.splice(+b.getAttribute('data-lu-rm'), 1);
+        renderLuPreviews();
+      });
+    });
+  }
+  function lecScanHeader(meta) {
+    if (!meta || luMode !== 'auto') return;
+    lecOcrImage(meta.dataUri).then(function (txt) {
+      var detected = lecClassifyText(txt);
+      if (detected && detected !== luCtx.type) {
+        luCtx.type = detected;
+        refreshLuAutoLabels();
+        toast(tr('صُنّفت الصفحة تلقائياً كـ: ', 'Page classée automatiquement en : ', 'Page auto-classified as: ') + lecTypeLabel(detected), 'ok');
+      }
+    }).catch(function () {});
+  }
+  function luAddFile(f) {
+    var isImg = /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif)$/i.test(f.name || '');
+    if (isImg) {
+      compressImageFileMeta(f, 1400, 0.82).then(function (meta) {
+        var first = !luPending.length;
+        luPending.push({ kind: 'image', name: f.name || 'image.jpg', mime: f.type || 'image/jpeg', size: f.size || 0, meta: meta });
+        renderLuPreviews();
+        if (first) lecScanHeader(meta);
+      }).catch(function () {
+        toast(tr('تعذّر قراءة الصورة', 'Image illisible', 'Could not read image'), 'err');
+      });
+    } else {
+      luPending.push({ kind: 'file', name: f.name || 'file', mime: f.type || '', size: f.size || 0, file: f });
+      renderLuPreviews();
+    }
+  }
+  function luSave() {
+    if (!luPending.length) {
+      toast(tr('أضف صورة أو ملفاً أولاً', 'Ajoute d’abord une image ou un fichier', 'Add a photo or file first'), 'err');
+      return;
+    }
+    var notesEl = document.getElementById('luNotes');
+    var notes = notesEl ? notesEl.value.trim() : '';
+    var subject = null, type = luCtx.type || 'cours', num = 0, title = '';
+    var dateIso = lecTodayIso(), semester = '';
+    if (luMode === 'manual') {
+      var sel = luManualSubjectId();
+      var semSel = document.getElementById('luSemester');
+      semester = semSel ? semSel.value : 'S1';
+      if (sel === '__new__') {
+        var nmEl = document.getElementById('luNewSubject');
+        var nm = nmEl ? nmEl.value.trim() : '';
+        if (!nm) { toast(tr('اكتب اسم المادة الجديدة', 'Écris le nom de la nouvelle matière', 'Enter the new subject name'), 'err'); return; }
+        subject = { id: uid('sub'), name: nm, semester: semester, schedule: [], createdAt: Date.now() };
+        lecSubjects().push(subject);
+      } else {
+        subject = lecSubjectById(sel);
+      }
+      var typeSel = document.getElementById('luTypeSel');
+      if (typeSel) type = typeSel.value;
+      var numIn = document.getElementById('luNum');
+      num = numIn ? (parseInt(numIn.value, 10) || 0) : 0;
+      var titleIn = document.getElementById('luTitle');
+      title = titleIn ? titleIn.value.trim() : '';
+      var dateIn = document.getElementById('luDate');
+      if (dateIn && dateIn.value) dateIso = dateIn.value;
+    } else {
+      var res = lecResolveAuto(luCtx.subjectId, luCtx.type);
+      subject = res.subject;
+      type = res.type;
+      if (subject) semester = subject.semester || 'S1';
+      var autoTitle = document.getElementById('luAutoTitle');
+      title = autoTitle ? autoTitle.value.trim() : '';
+    }
+    if (!subject) {
+      toast(tr('أنشئ مادة أولاً (الوضع اليدوي ← مادة جديدة)', 'Crée d’abord une matière (mode manuel)', 'Create a subject first (Manual mode)'), 'err');
+      return;
+    }
+    if (!semester) semester = subject.semester || 'S1';
+    if (!num || num < 1) num = lecNextNum(subject.id, type);
+    if (!title) title = lecAutoTitle(subject, type, num, dateIso);
+    var pageMetas = new Array(luPending.length);
+    var puts = luPending.map(function (p, i) {
+      var pid = uid('pg');
+      var meta = { id: pid, kind: p.kind, name: p.name, mime: p.mime || '', size: p.size || (p.meta ? imgSizeKb(p.meta.dataUri) * 1024 : 0), w: p.meta ? p.meta.w : 0, h: p.meta ? p.meta.h : 0 };
+      var rec = { id: pid, kind: p.kind, name: p.name, mime: p.mime || '' };
+      if (p.kind === 'image') rec.dataUri = p.meta.dataUri;
+      else rec.blob = p.file;
+      return idbPutPage(rec).then(function (ok) {
+        if (!ok && p.kind === 'image') meta.dataUri = p.meta.dataUri;
+        pageMetas[i] = meta;
+      });
+    });
+    Promise.all(puts).then(function () {
+      var sess = {
+        id: uid('lec'), subjectId: subject.id, type: type, num: num, title: title,
+        date: dateIso, dayIdx: lecDayIdxFromIso(dateIso), semester: semester,
+        notes: notes, pages: pageMetas, ocrText: '', createdAt: Date.now(),
+      };
+      lecSessions().push(sess);
+      saveState();
+      lecturesView = { subjectId: subject.id, tab: type };
+      closeModal('lectureUploadModal');
+      luPending = [];
+      renderLectures();
+      toast(tr('حُفظ الدرس بنجاح ✓', 'Séance enregistrée ✓', 'Session saved ✓'), 'ok');
+    });
+  }
+
   /* ── Flagship CP4: sidebar, command palette, drag-drop, mobile APIs ────── */
   function buzz() { try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
 
@@ -3466,6 +4337,7 @@
   }
   var PAL_BRANCHES = [
     ['home', 'الرئيسية', 'Accueil', 'Home'],
+    ['lectures', 'دروسي', 'Mes cours', 'My Lectures'],
     ['inventor', 'مختبر المخترع', 'Labo Inventeur', 'Inventor Lab'],
     ['academia', 'الأكاديميا', 'Université', 'Academia'],
     ['internships', 'التربصات والكفاءة', 'Stages & compétences', 'Internships & skills'],
@@ -3798,10 +4670,10 @@
       b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
     });
     $$('[data-close]').forEach(function (b) {
-      b.addEventListener('click', function () { closeModal(b.getAttribute('data-close')); });
+      b.addEventListener('click', function () { var cid = b.getAttribute('data-close'); closeModal(cid); afterModalClose(cid); });
     });
     $$('.overlay').forEach(function (ov) {
-      ov.addEventListener('click', function (e) { if (e.target === ov) ov.hidden = true; });
+      ov.addEventListener('click', function (e) { if (e.target === ov) { ov.hidden = true; afterModalClose(ov.id); } });
     });
 
     // slideshow controls
