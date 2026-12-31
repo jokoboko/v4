@@ -3,9 +3,9 @@
    AI calls are POSTs to /api/chat (or provider APIs) and are never cached. */
 'use strict';
 
-var CACHE = 'rafiq-talib-v15';
-var CDN_CACHE = 'rafiq-talib-cdn-v15';
-var ASSETS = [
+var CACHE = 'rafiq-talib-v16';
+var CDN_CACHE = 'rafiq-talib-cdn-v16';
+var PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
@@ -21,7 +21,7 @@ self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
       // cache assets individually so one failure doesn't abort the install
-      return Promise.allSettled(ASSETS.map(function (u) { return cache.add(u); }));
+      return Promise.allSettled(PRECACHE_URLS.map(function (u) { return cache.add(u); }));
     }).then(function () { return self.skipWaiting(); })
   );
 });
