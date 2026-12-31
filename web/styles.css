@@ -589,3 +589,16 @@ input[type="file"].glass-input{padding:10px 12px}
 .lu-thumb{width:100%;height:105px;object-fit:cover;border-radius:8px}
 .lu-file-chip{justify-content:center}
 .gal-img{display:block;max-width:100%;border-radius:12px;margin:0 auto}
+
+/* Generate spinners + clean Markdown output */
+.generate-bottom-spinner{display:none;align-items:center;gap:8px;margin-top:10px;color:var(--ink-dim);font-size:.85rem;font-weight:700}
+.generate-bottom-spinner.on{display:flex}
+.generate-bottom-spinner .spin-ring,.gen-inline-spin .spin-ring{width:20px;height:20px;border-radius:50%;border:3px solid rgba(129,140,248,.25);border-top-color:#818cf8;animation:spin .7s linear infinite;flex-shrink:0;display:inline-block}
+.gen-inline-spin{display:inline-flex;align-items:center;gap:8px}
+.btn.is-loading{opacity:.7}
+.btn .btn-spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(129,140,248,.35);border-top-color:#818cf8;animation:spin .7s linear infinite;margin-inline-end:7px;vertical-align:-2px}
+.md-out p{margin:0 0 8px}
+.md-out ul,.md-out ol{margin:0 0 8px;padding-inline-start:22px}
+.md-out li{margin:2px 0}
+.md-out h4,.md-out h5,.md-out h6{margin:12px 0 6px}
+.md-out h4:first-child,.md-out h5:first-child,.md-out h6:first-child{margin-top:0}

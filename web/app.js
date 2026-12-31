@@ -231,18 +231,139 @@
   function aiReady() { return window.RafiqAI.hasKey(); }
   function langName() { return lang() === 'fr' ? 'French' : (lang() === 'en' ? 'English' : 'Arabic'); }
   // Runs AI if a key exists; on any AI error, shows the exact error + offline fallback result.
-  function generateFlow(outEl, busyText, aiFn, offlineFn) {
-    if (!aiReady()) {
-      outEl.textContent = offlineFn();
-      return Promise.resolve();
+  /* ── Generate spinners + clean Markdown rendering for output boxes ─────── */
+  function mdToHtml(text) {
+    var lines = String(text == null ? '' : text).split(/\r?\n/);
+    var html = '', inUl = false, inOl = false;
+    function inline(t) {
+      var e = esc(t);
+      e = e.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      e = e.replace(/(^|[^\w*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      return e;
     }
-    outEl.textContent = busyText || tr('جارٍ التوليد بالذكاء الاصطناعي…', 'Génération par IA…', 'Generating with AI…');
-    return aiFn().then(function (text) {
-      outEl.textContent = text;
-    }).catch(function (err) {
-      outEl.textContent = tr('تعذّر التوليد بالذكاء الاصطناعي', 'Échec de la génération IA', 'AI generation failed') +
-        ' (' + err.message + ')\n\n' + tr('— إليك بديلاً أوفلاين جاهزاً:', '— Voici un modèle hors-ligne :', '— Here is a ready offline template:') + '\n' + offlineFn();
+    function closeLists() {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    }
+    lines.forEach(function (line) {
+      var l = String(line).trim();
+      if (!l) { closeLists(); return; }
+      var h = l.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        closeLists();
+        var lvl = Math.min(6, h[1].length + 2);
+        html += '<h' + lvl + '>' + inline(h[2]) + '</h' + lvl + '>';
+        return;
+      }
+      var ul = l.match(/^[-*•]\s+(.*)$/);
+      if (ul) {
+        if (!inUl) { closeLists(); html += '<ul>'; inUl = true; }
+        html += '<li>' + inline(ul[1]) + '</li>';
+        return;
+      }
+      var ol = l.match(/^\d+[.)]\s+(.*)$/);
+      if (ol) {
+        if (!inOl) { closeLists(); html += '<ol>'; inOl = true; }
+        html += '<li>' + inline(ol[1]) + '</li>';
+        return;
+      }
+      closeLists();
+      html += '<p>' + inline(l) + '</p>';
     });
+    closeLists();
+    return html;
+  }
+  function setOutText(el, text) {
+    if (!el) return;
+    el.classList.add('md-out');
+    el.innerHTML = mdToHtml(text);
+  }
+  function ensureGenSpinner(btn) {
+    if (!btn) return null;
+    if (btn._genSpinEl && document.contains(btn._genSpinEl)) return btn._genSpinEl;
+    var sp = document.createElement('div');
+    sp.className = 'generate-bottom-spinner';
+    sp.setAttribute('aria-live', 'polite');
+    sp.innerHTML = '<span class="spin-ring" aria-hidden="true"></span><span class="gen-spin-label"></span>';
+    var anchorEl = null;
+    try { anchorEl = btn.closest ? (btn.closest('.row') || btn) : btn; } catch (e) { anchorEl = btn; }
+    if (anchorEl && anchorEl.parentElement) anchorEl.parentElement.insertBefore(sp, anchorEl.nextSibling);
+    else if (btn.parentElement) btn.parentElement.insertBefore(sp, btn.nextSibling);
+    else return null;
+    btn._genSpinEl = sp;
+    return sp;
+  }
+  function setGenSpinner(btn, on, label) {
+    var sp = ensureGenSpinner(btn);
+    if (!sp) return;
+    if (label) {
+      var lb = sp.querySelector('.gen-spin-label');
+      if (lb) lb.textContent = label;
+    }
+    sp.classList.toggle('on', !!on);
+  }
+  function withLoadingSpinner(buttonEl, containerEl, asyncFn, busyLabel) {
+    var label = busyLabel || tr('جاري التوليد بالذكاء الاصطناعي...', 'Génération par IA en cours...', 'Generating with AI...');
+    var sp = buttonEl ? ensureGenSpinner(buttonEl) : null;
+    if (sp) {
+      var lb = sp.querySelector('.gen-spin-label');
+      if (lb) lb.textContent = label;
+      sp.classList.add('on');
+    }
+    var wasDisabled = buttonEl ? buttonEl.disabled : false;
+    var mini = null;
+    if (buttonEl) {
+      buttonEl.disabled = true;
+      buttonEl.classList.add('is-loading');
+      mini = document.createElement('span');
+      mini.className = 'btn-spin';
+      mini.setAttribute('aria-hidden', 'true');
+      buttonEl.insertBefore(mini, buttonEl.firstChild);
+    }
+    var inlineSpin = null;
+    if (containerEl) {
+      inlineSpin = document.createElement('div');
+      inlineSpin.className = 'generate-bottom-spinner on';
+      inlineSpin.setAttribute('aria-live', 'polite');
+      inlineSpin.innerHTML = '<span class="spin-ring" aria-hidden="true"></span><span>' + esc(label) + '</span>';
+      containerEl.insertBefore(inlineSpin, containerEl.firstChild);
+    }
+    function restore() {
+      if (sp) sp.classList.remove('on');
+      if (buttonEl) {
+        buttonEl.disabled = wasDisabled;
+        buttonEl.classList.remove('is-loading');
+        if (mini && mini.parentElement === buttonEl) buttonEl.removeChild(mini);
+      }
+      if (inlineSpin && inlineSpin.parentElement === containerEl) containerEl.removeChild(inlineSpin);
+    }
+    var result;
+    try { result = asyncFn(); } catch (e) { restore(); return Promise.reject(e); }
+    return Promise.resolve(result).then(function (v) { restore(); return v; }, function (e) { restore(); throw e; });
+  }
+
+  function generateFlow(outEl, busyText, aiFn, offlineFn, btnEl) {
+    var busy = busyText || tr('جارٍ التوليد بالذكاء الاصطناعي…', 'Génération par IA…', 'Generating with AI…');
+    var spin = btnEl ? ensureGenSpinner(btnEl) : null;
+    if (spin) {
+      var lb = spin.querySelector('.gen-spin-label');
+      if (lb) lb.textContent = busy;
+      spin.classList.add('on');
+    }
+    outEl.innerHTML = '<span class="gen-inline-spin"><span class="spin-ring" aria-hidden="true"></span><span>' + esc(busy) + '</span></span>';
+    function done() { if (spin) spin.classList.remove('on'); }
+    if (!aiReady()) {
+      return Promise.resolve().then(function () { var t = offlineFn(); setOutText(outEl, t); return t; }).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
+    }
+    return aiFn().then(function (text) {
+      setOutText(outEl, text);
+      return text;
+    }).catch(function (err) {
+      var fb = tr('تعذّر التوليد بالذكاء الاصطناعي', 'Échec de la génération IA', 'AI generation failed') +
+        ' (' + err.message + ')\n\n' + tr('— إليك بديلاً أوفلاين جاهزاً:', '— Voici un modèle hors-ligne :', '— Here is a ready offline template:') + '\n' + offlineFn();
+      setOutText(outEl, fb);
+      return fb;
+    }).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
   }
 
   /* ─────────────────── Branch 1: Home + LMD GPA ──────────────────────── */
@@ -803,7 +924,8 @@
           function () { invPhotoIn.value = ''; });
       }).catch(function () {});
       toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
-      photoTextFromFile(f).then(function (txt) {
+      withLoadingSpinner(invPhotoBtn, invPhotoBtn.closest('.card'), function () {
+      return photoTextFromFile(f).then(function (txt) {
         if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
         var target = document.querySelector('#tool-studio [data-k="problem"]') || document.querySelector('#inventorRoot [data-k="problem"]');
         if (target) target.value = txt;
@@ -812,6 +934,7 @@
       }).catch(function () {
         toast(tr('تعذّرت قراءة الصورة (OCR/AI) — حاول مجدداً', 'Échec OCR/IA — réessaie', 'Could not read image (OCR/AI) — try again'), 'err');
       });
+      }, tr('جاري تحليل الصورة...', 'Analyse de l’image...', 'Analyzing image...'));
     });
 
     TOOLS.forEach(function (tool) {
@@ -827,7 +950,7 @@
           .map(function (c) { return tool.checks[+c.getAttribute('data-trl-check')]; });
       }
       function show(text) {
-        out.textContent = text;
+        setOutText(out, text);
         out.hidden = false;
         inventorOutputs[tool.id] = text;
         deckBtn.disabled = false;
@@ -835,21 +958,27 @@
       var offBtn = document.querySelector('[data-tool-offline="' + tool.id + '"]');
       offBtn.addEventListener('click', function () {
         var v = readValues();
-        show(tool.id === 'trl' ? tool.offline(v, readChecks()) : tool.offline(v));
+        withLoadingSpinner(offBtn, out, function () {
+          show(tool.id === 'trl' ? tool.offline(v, readChecks()) : tool.offline(v));
+          return Promise.resolve();
+        }, tr('جاري المعالجة...', 'Traitement en cours...', 'Processing...'));
       });
       var aiBtn = document.querySelector('[data-tool-ai="' + tool.id + '"]');
       aiBtn.addEventListener('click', function () {
         var v = readValues();
-        generateFlow(out,
-          tr('جارٍ توليد بالذكاء الاصطناعي…', 'Génération IA…', 'Generating with AI…'),
-          function () { return window.RafiqAI.chat(tool.buildPrompt(v, readChecks())); },
-          function () { return tool.id === 'trl' ? tool.offline(v, readChecks()) : tool.offline(v); }
-        ).then(function () {
-          if (out.textContent && out.textContent.indexOf('جارٍ') !== 0) {
-            inventorOutputs[tool.id] = out.textContent;
-            out.hidden = false;
-            deckBtn.disabled = false;
-          }
+        withLoadingSpinner(aiBtn, out, function () {
+          return generateFlow(out,
+            tr('جارٍ توليد بالذكاء الاصطناعي…', 'Génération IA…', 'Generating with AI…'),
+            function () { return window.RafiqAI.chat(tool.buildPrompt(v, readChecks())); },
+            function () { return tool.id === 'trl' ? tool.offline(v, readChecks()) : tool.offline(v); },
+            aiBtn
+          ).then(function () {
+            if (out.textContent && out.textContent.indexOf('جارٍ') !== 0) {
+              inventorOutputs[tool.id] = out.textContent;
+              out.hidden = false;
+              deckBtn.disabled = false;
+            }
+          });
         });
       });
       deckBtn.addEventListener('click', function () {
@@ -1017,7 +1146,8 @@
           function () { acPhotoIn.value = ''; });
       }).catch(function () {});
       toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
-      photoTextFromFile(f).then(function (txt) {
+      withLoadingSpinner(acPhotoBtn, $('#acSummary'), function () {
+      return photoTextFromFile(f).then(function (txt) {
         if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
         var ta = $('#acLecture');
         ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + txt;
@@ -1026,11 +1156,12 @@
       }).catch(function () {
         toast(tr('تعذّرت قراءة الصورة (OCR/AI) — حاول مجدداً', 'Échec OCR/IA — réessaie', 'Could not read image (OCR/AI) — try again'), 'err');
       });
+      }, tr('جاري تحليل الصورة...', 'Analyse de l’image...', 'Analyzing image...'));
     });
     function setSummary(text) {
       var s = $('#acSummary');
       acadState.summary = text;
-      s.textContent = text;
+      setOutText(s, text);
       s.hidden = !text;
       var has = !!text;
       $('#acCardsOff').disabled = !has;
@@ -1043,18 +1174,24 @@
     $('#acSumOff').addEventListener('click', function () {
       var t = lectureText();
       if (!t) { toast(tr('الصق نص المحاضرة أولاً', 'Colle d’abord le texte du cours', 'Paste the lecture text first'), 'err'); return; }
-      setSummary(offlineSummarize(t));
+      withLoadingSpinner(this, $('#acSummary'), function () {
+        setSummary(offlineSummarize(t));
+        return Promise.resolve();
+      }, tr('جاري المعالجة...', 'Traitement en cours...', 'Processing...'));
     });
     $('#acSumAi').addEventListener('click', function () {
       var t = lectureText();
       if (!t) { toast(tr('الصق نص المحاضرة أولاً', 'Colle d’abord le texte du cours', 'Paste the lecture text first'), 'err'); return; }
       var out = $('#acSummary'); out.hidden = false;
-      generateFlow(out, tr('جارٍ التلخيص بالذكاء الاصطناعي…', 'Résumé IA…', 'AI summarizing…'),
-        function () {
-          return window.RafiqAI.chat('لخّص المحاضرة التالية في نقاط مركزة قصيرة مع الحفاظ على المصطلحات الأساسية. اكتب بـ' + langName() + ':\n\n' + t);
-        },
-        function () { return offlineSummarize(t); })
-        .then(function () { setSummary(out.textContent); });
+      var sumBtn = this;
+      withLoadingSpinner(sumBtn, out, function () {
+        return generateFlow(out, tr('جارٍ التلخيص بالذكاء الاصطناعي…', 'Résumé IA…', 'AI summarizing…'),
+          function () {
+            return window.RafiqAI.chat('لخّص المحاضرة التالية في نقاط مركزة قصيرة مع الحفاظ على المصطلحات الأساسية. اكتب بـ' + langName() + ':\n\n' + t);
+          },
+          function () { return offlineSummarize(t); }, sumBtn)
+          .then(function (text) { setSummary(text || out.textContent); });
+      });
     });
     function renderFlashcards(cards) {
       acadState.flashcards = cards;
@@ -1125,19 +1262,22 @@
       }
     });
     $('#acMcqOff').addEventListener('click', function () {
-      if (aiReady()) {
-        var box = $('#acMcqBox');
-        box.innerHTML = '<p class="dim">' + esc(tr('جارٍ توليد الأسئلة بالذكاء الاصطناعي…', 'Génération des questions par IA…', 'Generating questions with AI…')) + '</p>';
-        window.RafiqAI.chat('من الملخص التالي أنشئ 5 أسئلة اختيار من متعدد بصيغة JSON فقط: [{"q":"...","options":["...","...","...","..."],"correct":0}] حيث correct رقم الإجابة الصحيحة. اكتب بـ' + langName() + ':\n\n' + acadState.summary)
-          .then(function (txt) {
-            var arr = extractJsonArray(txt);
-            if (arr && arr.length && arr[0].options && arr[0].options.length >= 2) renderMcqs(arr.slice(0, 6));
-            else renderMcqs(offlineMcqs(acadState.summary));
-          })
-          .catch(function () { renderMcqs(offlineMcqs(acadState.summary)); });
-      } else {
+      var mcqBtn = this;
+      var box = $('#acMcqBox');
+      withLoadingSpinner(mcqBtn, box, function () {
+        if (aiReady()) {
+          box.innerHTML = '<p class="dim">' + esc(tr('جارٍ توليد الأسئلة بالذكاء الاصطناعي…', 'Génération des questions par IA…', 'Generating questions with AI…')) + '</p>';
+          return window.RafiqAI.chat('من الملخص التالي أنشئ 5 أسئلة اختيار من متعدد بصيغة JSON فقط: [{"q":"...","options":["...","...","...","..."],"correct":0}] حيث correct رقم الإجابة الصحيحة. اكتب بـ' + langName() + ':\n\n' + acadState.summary)
+            .then(function (txt) {
+              var arr = extractJsonArray(txt);
+              if (arr && arr.length && arr[0].options && arr[0].options.length >= 2) renderMcqs(arr.slice(0, 6));
+              else renderMcqs(offlineMcqs(acadState.summary));
+            })
+            .catch(function () { renderMcqs(offlineMcqs(acadState.summary)); });
+        }
         renderMcqs(offlineMcqs(acadState.summary));
-      }
+        return Promise.resolve();
+      });
     });
 
     $('#plGo').addEventListener('click', function () {
@@ -1391,7 +1531,7 @@
       var box = $('#compBox');
       if (aiReady()) {
         box.innerHTML = '<p class="dim">' + esc(tr('جارٍ توليد أسئلة مخصصة لتخصص «', 'Génération de questions sur mesure pour «', 'Generating custom questions for "')) + esc(spec) + tr('» بالذكاء الاصطناعي…', ' » par IA…', '" with AI…') + '</p>';
-        window.RafiqAI.chat(compPrompt(spec), { maxTokens: 3000 }).then(function (txt) {
+        withLoadingSpinner(startBtn, box, function () { return window.RafiqAI.chat(compPrompt(spec), { maxTokens: 3000 }).then(function (txt) {
           var arr = extractJsonArray(txt);
           var valid = (arr || []).filter(function (q) { return q && q.q && Array.isArray(q.options) && q.options.length >= 2 && typeof q.correct === 'number'; });
           if (valid.length >= 6) {
@@ -1406,8 +1546,9 @@
           toast(err.message + ' — ' + tr('تم استعمال البنك الأوفلاين', 'banque hors-ligne utilisée', 'offline bank used'), 'err');
           startComp(compOfflinePool(spec), 'offline');
         });
+      });
       } else {
-        startComp(compOfflinePool(spec), 'offline');
+        withLoadingSpinner(startBtn, box, function () { startComp(compOfflinePool(spec), 'offline'); return Promise.resolve(); });
       }
     });
 
@@ -1425,6 +1566,8 @@
     $('#ltTypeMot').addEventListener('click', function () { setKind('mot'); });
     setKind('req');
     $('#ltGen').addEventListener('click', function () {
+      var ltBtn = this;
+      withLoadingSpinner(ltBtn, $('#ltOut'), function () {
       var f = {
         org: $('#ltOrg').value.trim(), dept: $('#ltDept').value.trim(),
         subject: $('#ltSubject').value.trim(), dates: $('#ltDates').value.trim(),
@@ -1437,6 +1580,8 @@
       $('#ltPrint').disabled = false;
       $('#ltDoc').disabled = false;
       $('#ltShare').disabled = false;
+      return Promise.resolve();
+      }, tr('جاري إنشاء الرسالة...', 'Génération de la lettre...', 'Generating letter...'));
     });
     $('#ltCopy').addEventListener('click', function () { if (ltLast) copyText(ltLast); });
     $('#ltDoc').addEventListener('click', function () {
@@ -1698,22 +1843,29 @@
       juryState.idx++;
       showJuryQuestion();
     }
-    $('#juryGen').addEventListener('click', function () { startJuryPractice(juryOffline()); });
+    $('#juryGen').addEventListener('click', function () {
+      withLoadingSpinner(this, $('#juryOut'), function () {
+        startJuryPractice(juryOffline());
+        return Promise.resolve();
+      }, tr('جاري المعالجة...', 'Traitement en cours...', 'Processing...'));
+    });
     $('#juryAi').addEventListener('click', function () {
       var out = $('#juryOut');
       var name = $('#juryName').value.trim(), prob = $('#juryProblem').value.trim();
       var sol = $('#jurySol').value.trim(), mkt = $('#juryMarket').value.trim();
-      out.innerHTML = '<p class="dim">' + esc(tr('جارٍ توليد أسئلة اللجنة بالذكاء الاصطناعي…', 'Génération des questions du jury par IA…', 'Generating jury questions with AI…')) + '</p>';
-      generateFlow(out, '',
-        function () {
-          return window.RafiqAI.chat('أنت لجنة مناقشة جامعية صارمة. أنشئ 8 أسئلة مناقشة ذكية لمشروع «' + name + '» يحل مشكلة: ' + prob + '، بحل مقترح: ' + sol + '، في سوق: ' + mkt + '. أعد JSON فقط: ["سؤال1","سؤال2",...] واكتب بـ' + langName() + '.');
-        },
-        function () { return juryOffline().join('\n'); })
-        .then(function () {
-          var arr = extractJsonArray(out.textContent);
-          if (arr && arr.length && typeof arr[0] === 'string') startJuryPractice(arr.slice(0, 10));
-          else startJuryPractice(juryOffline());
-        });
+      var juryBtn = this;
+      withLoadingSpinner(juryBtn, out, function () {
+        return generateFlow(out, tr('جارٍ توليد أسئلة اللجنة بالذكاء الاصطناعي…', 'Génération des questions du jury par IA…', 'Generating jury questions with AI…'),
+          function () {
+            return window.RafiqAI.chat('أنت لجنة مناقشة جامعية صارمة. أنشئ 8 أسئلة مناقشة ذكية لمشروع «' + name + '» يحل مشكلة: ' + prob + '، بحل مقترح: ' + sol + '، في سوق: ' + mkt + '. أعد JSON فقط: ["سؤال1","سؤال2",...] واكتب بـ' + langName() + '.');
+          },
+          function () { return juryOffline().join('\n'); }, juryBtn)
+          .then(function () {
+            var arr = extractJsonArray(out.textContent);
+            if (arr && arr.length && typeof arr[0] === 'string') startJuryPractice(arr.slice(0, 10));
+            else startJuryPractice(juryOffline());
+          });
+      });
     });
   }
 
@@ -2003,18 +2155,25 @@
       if (!topic) { toast(tr('اكتب موضوع العرض أولاً', 'Écris d’abord le sujet', 'Type the deck topic first'), 'err'); return; }
       var aud = $('#aiDeckAud').value.trim();
       var out = $('#aiDeckOut'); out.hidden = false;
-      out.textContent = tr('جارٍ توليد العرض بالذكاء الاصطناعي…', 'Génération de la présentation par IA…', 'Generating deck with AI…');
-      aiDeckSlides(topic, aud).then(function (slides) {
-        out.textContent = slides.map(function (s) { return s.title; }).join('\n');
-        finishAiDeck(topic, slides);
-      }).catch(function () {
-        out.textContent = tr('تعذّر التوليد بالذكاء الاصطناعي — تم إنشاء مخطط أوفلاين بدلاً منه.', 'Échec IA — plan hors-ligne créé à la place.', 'AI failed — offline outline created instead.');
-        finishAiDeck(topic, offlineOutline(topic, aud));
+      var goBtn = this;
+      withLoadingSpinner(goBtn, out, function () {
+        setGenSpinner(goBtn, true, tr('جارٍ توليد العرض بالذكاء الاصطناعي...', 'Génération de la présentation par IA...', 'Generating deck with AI...'));
+        out.innerHTML = '<span class="gen-inline-spin"><span class="spin-ring" aria-hidden="true"></span><span>' + esc(tr('جارٍ توليد العرض بالذكاء الاصطناعي…', 'Génération de la présentation par IA…', 'Generating deck with AI…')) + '</span></span>';
+        return aiDeckSlides(topic, aud).then(function (slides) {
+          setOutText(out, slides.map(function (s) { return s.title; }).join('\n'));
+          finishAiDeck(topic, slides);
+        }).catch(function () {
+          setOutText(out, tr('تعذّر التوليد بالذكاء الاصطناعي — تم إنشاء مخطط أوفلاين بدلاً منه.', 'Échec IA — plan hors-ligne créé à la place.', 'AI failed — offline outline created instead.'));
+          finishAiDeck(topic, offlineOutline(topic, aud));
+        });
       });
     });
     if (aiOff) aiOff.addEventListener('click', function () {
       var topic = $('#aiDeckTopic').value.trim();
-      finishAiDeck(topic || tr('مخطط عرض', 'Plan de présentation', 'Deck outline'), offlineOutline(topic, $('#aiDeckAud').value.trim()));
+      withLoadingSpinner(this, $('#aiDeckOut'), function () {
+        finishAiDeck(topic || tr('مخطط عرض', 'Plan de présentation', 'Deck outline'), offlineOutline(topic, $('#aiDeckAud').value.trim()));
+        return Promise.resolve();
+      }, tr('جاري المعالجة...', 'Traitement en cours...', 'Processing...'));
     });
 
     if (!deck) return;
@@ -2795,6 +2954,8 @@
     });
 
     $('#lgGen').addEventListener('click', function () {
+      var lgBtn = this;
+      withLoadingSpinner(lgBtn, $('#lgOut'), function () {
       var f = {
         type: $('#lgType').value, to: $('#lgTo').value.trim(),
         module: $('#lgModule').value.trim(), grade: $('#lgGrade').value.trim(),
@@ -2810,6 +2971,8 @@
       $('#lgShare').disabled = false;
       // remember profile specialty convenience
       if (f.to) { /* noop */ }
+      return Promise.resolve();
+      }, tr('جاري إنشاء الرسالة...', 'Génération de la lettre...', 'Generating letter...'));
     });
     $('#lgCopy').addEventListener('click', function () { if (logLetterLast) copyText(logLetterLast); });
     $('#lgDoc').addEventListener('click', function () {
@@ -3800,12 +3963,15 @@
       b.addEventListener('click', function () { openLectureGallery(b.getAttribute('data-lec-view')); });
     });
     $$('[data-lec-ocr]', scope).forEach(function (b) {
-      b.addEventListener('click', function () { lecOcrSession(b.getAttribute('data-lec-ocr')); });
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-ocr');
+        withLoadingSpinner(b, document.getElementById('lecOut-' + sid), function () { return lecOcrSession(sid); }, tr('جاري استخراج النص...', 'Extraction du texte...', 'Extracting text...'));
+      });
     });
     $$('[data-lec-ai]', scope).forEach(function (b) {
       b.addEventListener('click', function () {
         var sid = b.getAttribute('data-lec-ai');
-        lecAiSession(sid, document.getElementById('lecOut-' + sid));
+        withLoadingSpinner(b, document.getElementById('lecOut-' + sid), function () { return lecAiSession(sid, document.getElementById('lecOut-' + sid)); }, tr('جاري التوليد بالذكاء الاصطناعي...', 'Génération par IA en cours...', 'Generating with AI...'));
       });
     });
     $$('[data-lec-delsess]', scope).forEach(function (b) {
@@ -3825,7 +3991,7 @@
     if (!sess) return;
     var out = document.getElementById('lecOut-' + sessId);
     if (out) out.innerHTML = '<p class="dim small mt">' + esc(tr('جارٍ استخراج النص من الصفحات…', 'Extraction du texte des pages…', 'Extracting text from pages…')) + '</p>';
-    lecSessionText(sess).then(function (txt) {
+    return lecSessionText(sess).then(function (txt) {
       if (out) out.innerHTML = '<div class="card mt"><h4>' + esc(tr('النص المستخرج', 'Texte extrait', 'Extracted text')) + '</h4><p style="white-space:pre-wrap">' + esc(txt || tr('لم يُستخرج أي نص — جرّب صورة أوضح', 'Aucun texte extrait — essaie une image plus nette', 'No text extracted — try a clearer photo')) + '</p></div>';
     }).catch(function () {
       if (out) out.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر استخراج النص', 'Échec de l’extraction', 'Extraction failed')) + '</p>';
@@ -3835,13 +4001,13 @@
     var sess = lecSessionById(sessId);
     if (!sess || !outEl) return;
     outEl.innerHTML = '<p class="dim small mt">' + esc(tr('جارٍ التحليل…', 'Analyse en cours…', 'Analyzing…')) + '</p>';
-    lecSessionText(sess).then(function (text) {
+    return lecSessionText(sess).then(function (text) {
       if (!text) {
         outEl.innerHTML = '<p class="dim small mt">' + esc(tr('لم يُستخرج نص من الصفحات بعد — اضغط «استخراج النص» أولاً', 'Aucun texte extrait — utilise d’abord « Extraire le texte »', 'No text extracted yet — press “Extract text” first')) + '</p>';
         return;
       }
       function done(summary) {
-        outEl.innerHTML = '<div class="card mt"><h4>' + esc(tr('ملخص ذكي', 'Résumé intelligent', 'Smart summary')) + '</h4><p style="white-space:pre-wrap">' + esc(summary) + '</p>' +
+        outEl.innerHTML = '<div class="card mt"><h4>' + esc(tr('ملخص ذكي', 'Résumé intelligent', 'Smart summary')) + '</h4><div class="md-out">' + mdToHtml(summary) + '</div>' +
           '<div class="row gap"><button type="button" class="btn btn-glass" data-lec-bridge-ac>📚 ' + esc(tr('فتح في الأكاديميا', 'Ouvrir dans Academia', 'Open in Academia')) + '</button>' +
           '<button type="button" class="btn btn-primary" data-lec-bridge-pres>🎞️ ' + esc(tr('تحويل إلى شرائح في المُعرِض', 'Convertir en diapos (Présentateur)', 'Convert to slides (Presenter)')) + '</button></div></div>';
         var ba = outEl.querySelector('[data-lec-bridge-ac]');
