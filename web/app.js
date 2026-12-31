@@ -4644,7 +4644,7 @@
     });
     return chips;
   })();
-  var facQuery = '', facChip = 'all', facUploadTarget = null;
+  var facQuery = '', facChip = 'all', facUploadTarget = null, facView = 'dir';
   var facPhotoMem = {};
   function facName(f) { return lang() === 'ar' ? f.nameAr : f.nameFr; }
   function facSubName(f) { return lang() === 'ar' ? f.nameFr : f.nameAr; }
@@ -4834,9 +4834,236 @@
     });
     openModal('facMapModal');
   }
+  /* ── 🚊 SETRAM Sidi Bel Abbès tramway route explorer (animated) ─────────
+     Official sequential station order (SETRAM line: Gare Routière Sud →
+     Les Cascades, 22 stations). Coordinates verified per OSM tram_stop
+     nodes; station contents mapped from the verified faculties dataset. */
+  var TRAM_STATIONS = [
+    { id: 'gare-sud', nameAr: 'المحطة البرية الجنوبية', nameFr: 'Gare Routière Sud', lat: 35.185297, lng: -0.650616, student: true,
+      contents: [ { ar: 'محطة نقل المسافرين بين الولايات — نقطة انطلاق الخط كاملاً', fr: 'Gare routière Sud — départ de la ligne', min: 0 },
+        { ar: 'كلية الطب (طالب مراد) + CHU عبد القادر حساني', fr: 'Faculté de Médecine + CHU Hassani', min: 7, fac: 'medecine' },
+        { ar: 'كلية علوم الطبيعة والحياة', fr: 'Faculté des Sciences de la Nature et de la Vie', min: 10, fac: 'nature-vie' },
+        { ar: 'رئاسة الجامعة (طريق بوخنيفيس)', fr: 'Rectorat (Route Boukhenifis)', min: 11, fac: 'rectorat' } ] },
+    { id: 'jardin', nameAr: 'الحديقة', nameFr: 'Jardin', lat: 35.188306, lng: -0.643878, student: true,
+      contents: [ { ar: 'حي الساقية الحمراء — شارع الهوارية عبد القادر', fr: 'Quartier Sakia El Hamra', min: 0 },
+        { ar: 'كلية الطب (طالب مراد)', fr: 'Faculté de Médecine Taleb Mourad', min: 9, fac: 'medecine' } ] },
+    { id: '4horloges', nameAr: 'الساعات الأربع', nameFr: '4 Horloges', lat: 35.190695, lng: -0.634532, student: false,
+      contents: [ { ar: 'وسط المدينة — شارع الأمير عبد القادر، قريبة من ساحة كارنو', fr: 'Centre-ville — près de la place Carnot', min: 3 } ] },
+    { id: 'emir', nameAr: 'الأمير عبد القادر', nameFr: 'Émir Abdelkader', lat: 35.191202, lng: -0.630144, student: false,
+      contents: [ { ar: 'باب ضاية — قلب المدينة التجاري والإداري', fr: 'Bab Daya — cœur commercial de la ville', min: 3 } ] },
+    { id: 'stade-adda', nameAr: 'ملعب عدة بوجلال', nameFr: 'Stade Adda Boudjelal', lat: 35.191791, lng: -0.625189, student: true,
+      contents: [ { ar: 'قاعة عدة بوجلال الرياضية — شارع أبان رمضان', fr: 'Salle Adda Boudjelal — Avenue Abane Ramdane', min: 0 },
+        { ar: 'معهد STAPS (بجوار المركب 24 فبراير)', fr: 'Institut STAPS (complexe 24 Février)', min: 8, fac: 'staps' } ] },
+    { id: 'maternite', nameAr: 'محطة الأمومة', nameFr: 'Station Maternité', lat: 35.192507, lng: -0.619179, student: true,
+      contents: [ { ar: 'حي سيدي ياسين — مستشفى الأمومة', fr: 'Sidi Yacine — maternité', min: 0 },
+        { ar: 'معهد STAPS', fr: 'Institut STAPS', min: 9, fac: 'staps' } ] },
+    { id: 'radio', nameAr: 'الإذاعة', nameFr: 'La Radio', lat: 35.196312, lng: -0.620859, student: false,
+      contents: [ { ar: 'إذاعة سيدي بلعباس الجهوية — شارع محمد بن ديدة', fr: 'Radio de Sidi Bel Abbès', min: 2 } ] },
+    { id: 'houari', nameAr: 'هواري بومدين', nameFr: 'Houari Boumediene', lat: 35.199692, lng: -0.624759, student: true,
+      contents: [ { ar: 'حي هواري بومدين', fr: 'Quartier Houari Boumediene', min: 0 },
+        { ar: 'كلية العلوم الاقتصادية والتجارية وعلوم التسيير', fr: 'Faculté des Sciences Économiques', min: 7, fac: 'fseg' } ] },
+    { id: 'daira', nameAr: 'الدائرة', nameFr: 'La Daïra', lat: 35.205977, lng: -0.626467, student: true,
+      contents: [ { ar: 'مقر الدائرة والإدارات — قطب بن حمودة', fr: 'Siège de la Daïra — pôle Benhamouda', min: 3 },
+        { ar: 'كلية العلوم الاقتصادية والتسيير', fr: 'Faculté des Sciences Économiques', min: 5, fac: 'fseg' },
+        { ar: 'كلية التكنولوجيا', fr: 'Faculté de Technologie', min: 7, fac: 'technologie' },
+        { ar: 'كلية العلوم الدقيقة', fr: 'Faculté des Sciences Exactes', min: 12, fac: 'sciences-exactes' },
+        { ar: 'مديرية الخدمات الجامعية DOU — إقامة الخوارزمي', fr: 'DOU — cité Al Khawarizmi', min: 8, fac: 'dou' } ] },
+    { id: 'elwiam', nameAr: 'الوئام', nameFr: 'El Wiam', lat: 35.211395, lng: -0.627956, student: false,
+      contents: [ { ar: 'حي الوئام وسيدي الجيلالي — إدارات وخدمات', fr: 'El Wiam / Sidi Djilali — administrations', min: 3 } ] },
+    { id: 'sidi-djilali', nameAr: 'سيدي الجيلالي', nameFr: 'Sidi Djilali', lat: 35.215937, lng: -0.623567, student: false,
+      contents: [ { ar: 'نقطة بن حمودة المستديرة — إقامة الجوهرة', fr: 'Rond-point Benhamouda — Iqamat El Jawhara', min: 3 } ] },
+    { id: 'aadl', nameAr: 'عدل بن حمودة', nameFr: 'AADL Benhamouda', lat: 35.218359, lng: -0.627570, student: true,
+      contents: [ { ar: 'سكنات عدل بن حمودة', fr: 'Logements AADL Benhamouda', min: 2 },
+        { ar: 'إقامات جامعية للطلبة (Cité 125 Logts Université)', fr: 'Résidences universitaires', min: 5 } ] },
+    { id: 'gare-nord', nameAr: 'المحطة البرية الشمالية', nameFr: 'Gare Routière Nord', lat: 35.223129, lng: -0.629479, student: false,
+      contents: [ { ar: 'محطة النقل البري الشمالية — سفر بين الولايات', fr: 'Gare routière Nord — transport interurbain', min: 0 } ] },
+    { id: 'gare-ferro', nameAr: 'المحطة البرية — سكة حديد (SNTF)', nameFr: 'Gare Ferroviaire (SNTF)', lat: 35.2225, lng: -0.633, student: true,
+      contents: [ { ar: 'محطة القطار SNTF — الربط بالقطارات الوطنية', fr: 'Gare ferroviaire SNTF — correspondance trains', min: 0 },
+        { ar: 'مدخل المحطة الشمالية للقطب الجامعي', fr: 'Accès au pôle universitaire nord', min: 8, fac: 'fshs' } ] },
+    { id: 'campus', nameAr: 'القطب الجامعي', nameFr: 'Campus', lat: 35.221774, lng: -0.637453, student: true,
+      contents: [ { ar: 'مدخل القطب الجامعي الشمالي الجديد', fr: 'Entrée du nouveau campus (pôle nord)', min: 0 },
+        { ar: 'كلية العلوم الإنسانية والاجتماعية', fr: 'Faculté des Sciences Humaines et Sociales', min: 3, fac: 'fshs' },
+        { ar: 'المكتبة المركزية والمستودع الرقمي DSpace', fr: 'Bibliothèque centrale', min: 4, fac: 'bibliotheque' },
+        { ar: 'كلية الهندسة الكهربائية', fr: 'Faculté de Génie Électrique', min: 5, fac: 'genie-electrique' },
+        { ar: 'كلية الآداب واللغات والفنون', fr: 'Faculté des Lettres, des Langues et des Arts', min: 6, fac: 'lettres' },
+        { ar: 'حاضنة الأعمال CDE (قرار 1275) + دار الذكاء الاصطناعي + CEIL/CRSI', fr: 'Incubateur CDE + Maison de l’IA + CEIL', min: 5, fac: 'incubateur' } ] },
+    { id: 'niama', nameAr: 'مركز النعمة', nameFr: 'Centre Ennaâma', lat: 35.216891, lng: -0.638536, student: false,
+      contents: [ { ar: 'مركز النعمة التجاري — شارع خير النبية', fr: 'Centre Ennaâma — Avenue Kheir En-Nebbia', min: 3 } ] },
+    { id: 'droit', nameAr: 'كلية الحقوق', nameFr: 'Faculté de Droit', lat: 35.215395, lng: -0.632754, student: true,
+      contents: [ { ar: 'كلية الحقوق والعلوم السياسية مباشرة أمام المحطة', fr: 'Faculté de Droit et des Sciences Politiques, juste devant', min: 2, fac: 'droit' } ] },
+    { id: 'environnement', nameAr: 'البيئة', nameFr: 'L’Environnement', lat: 35.216101, lng: -0.624424, student: false,
+      contents: [ { ar: 'حي بن حمودة — نقطة التقاء خطوط الترامواي', fr: 'Benhamouda — nœud du tramway', min: 3 } ] },
+    { id: 'benhammouda', nameAr: 'بن حمودة', nameFr: 'Benhammouda', lat: 35.217429, lng: -0.621097, student: true,
+      contents: [ { ar: 'حي بن حمودة — 422 مسكن', fr: 'Quartier Benhamouda — 422 logements', min: 2 },
+        { ar: 'كلية العلوم الاقتصادية والتسيير (جهة ثانية)', fr: 'Faculté des Sciences Économiques (accès secondaire)', min: 13, fac: 'fseg' } ] },
+    { id: 'adnane', nameAr: 'الإخوة عدنان', nameFr: 'Les Frères Adnane', lat: 35.216847, lng: -0.614787, student: false,
+      contents: [ { ar: 'نقطة الروشر المستديرة — حي الإخوة عدنان', fr: 'Rond-point du Rocher — Frères Adnane', min: 3 } ] },
+    { id: 'gare-est', nameAr: 'المحطة البرية الشرقية', nameFr: 'Gare Routière Est', lat: 35.213271, lng: -0.615712, student: false,
+      contents: [ { ar: 'محطة النقل البري الشرقية — الطريق الالتفافي الشرقي', fr: 'Gare routière Est — rocade est', min: 0 } ] },
+    { id: 'cascade', nameAr: 'الشلالات', nameFr: 'Les Cascades', lat: 35.209034, lng: -0.616280, student: false,
+      contents: [ { ar: 'محطة النهاية الشمالية الشرقية — حدائق الشلالات', fr: 'Terminus nord-est — jardins des Cascades', min: 2 } ] },
+  ];
+  TRAM_STATIONS.forEach(function (s, i) { s.num = i + 1; });
+  var tramMode = 'full', tramActiveId = 'campus', tramPlaying = false;
+  var tramFromId = 'gare-sud', tramToId = 'campus';
+  function tramStationById(id) {
+    var found = null;
+    TRAM_STATIONS.forEach(function (s) { if (s.id === id) found = s; });
+    return found;
+  }
+  function tramVisible() {
+    return tramMode === 'student' ? TRAM_STATIONS.filter(function (s) { return s.student; }) : TRAM_STATIONS.slice();
+  }
+  function tramMoveBadge(id) {
+    var badge = document.getElementById('tramBadge');
+    var btn = document.querySelector('[data-tram-station="' + id + '"]');
+    if (!badge || !btn) return;
+    var node = btn.querySelector ? btn.querySelector('.tram-node') : null;
+    var y = btn.offsetTop + (node ? node.offsetTop + node.offsetHeight / 2 : btn.offsetHeight / 2) - 13;
+    badge.style.top = y + 'px';
+    badge.setAttribute('data-station', id);
+  }
+  function tramJumpToFaculties(facIds) {
+    facView = 'dir'; facQuery = ''; facChip = 'all';
+    renderCampus();
+    setTimeout(function () {
+      var first = null;
+      (facIds || []).forEach(function (fid) {
+        var card = document.querySelector('[data-fac-card="' + fid + '"]');
+        if (card) { card.classList.add('fac-highlight'); if (!first) first = card; }
+      });
+      if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  }
+  function tramShowDetail(st) {
+    var box = document.getElementById('tramDetail');
+    if (!box || !st) return;
+    var facIds = [];
+    var items = (st.contents || []).map(function (c2) {
+      if (c2.fac && facIds.indexOf(c2.fac) < 0) facIds.push(c2.fac);
+      var lbl = lang() === 'ar' ? c2.ar : c2.fr;
+      return '<span class="pill tram-cont-pill">' + esc(c2.fac ? '🏛️ ' : '📍 ') + esc(lbl) +
+        (c2.min ? ' • ~' + c2.min + ' ' + esc(tr('دقائق مشياً', 'min à pied', 'min walk')) : '') + '</span>';
+    }).join(' ');
+    box.innerHTML = '<div class="card"><h4 style="margin-top:0">🚊 ' + esc(st.nameAr) +
+      ' <span class="dim small">(' + esc(st.nameFr) + ')</span></h4>' +
+      '<p class="dim small">' + esc(tr('محطة رقم', 'Station n°', 'Station No.')) + ' ' + st.num + ' ' + esc(tr('من', 'sur', 'of')) + ' 22 — SETRAM Sidi Bel Abbès</p>' +
+      '<p class="small" style="margin:4px 0"><strong>' + esc(tr('ما تحتويه هذه المحطة:', 'À cette station :', 'At this station:')) + '</strong></p>' +
+      '<div class="row gap">' + items + '</div>' +
+      '<p class="dim small fac-coords">GPS: ' + st.lat + ', ' + st.lng + '</p>' +
+      '<div class="row gap mt"><a class="btn btn-primary" href="https://www.google.com/maps/search/?api=1&query=' + st.lat + ',' + st.lng +
+      '" target="_blank" rel="noopener">📍 ' + esc(tr('موقع المحطة على Google Maps', 'Station sur Google Maps', 'Station on Google Maps')) + '</a>' +
+      (facIds.length ? '<button type="button" class="btn btn-glass" data-tram-facjump="1">🏛️ ' +
+        esc(tr('عرض تفاصيل الكليات هنا', 'Voir les facultés ici', 'Show faculties here')) + '</button>' : '') +
+      '</div></div>';
+    var jb = box.querySelector('[data-tram-facjump]');
+    if (jb) jb.addEventListener('click', function () { tramJumpToFaculties(facIds); });
+  }
+  function tramSetActive(id) {
+    tramActiveId = id;
+    $$('#tramTrack .tram-station').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tram-station') === id);
+    });
+    tramMoveBadge(id);
+    tramShowDetail(tramStationById(id));
+  }
+  function tramPlayTrip() {
+    if (tramPlaying) return;
+    var fromEl = document.getElementById('tramFrom'), toEl = document.getElementById('tramTo');
+    if (!fromEl || !toEl) return;
+    var vis = tramVisible();
+    var i1 = -1, i2 = -1;
+    vis.forEach(function (s, i) { if (s.id === fromEl.value) i1 = i; if (s.id === toEl.value) i2 = i; });
+    if (i1 < 0 || i2 < 0 || i1 === i2) {
+      toast(tr('اختر محطة وصول مختلفة عن محطة الانطلاق', 'Choisis une arrivée différente du départ', 'Pick a destination different from origin'), 'err');
+      return;
+    }
+    tramFromId = fromEl.value; tramToId = toEl.value;
+    var dirn = i2 > i1 ? 1 : -1;
+    var stopsDiff = Math.abs(tramStationById(toEl.value).num - tramStationById(fromEl.value).num);
+    var mins = Math.max(1, Math.round(stopsDiff * 2));
+    var info = document.getElementById('tramTripInfo');
+    if (info) info.textContent = '🚊 ' + stopsDiff + ' ' + tr('محطات', 'stations', 'stations') + ' • ~' + mins + ' ' + tr('دقيقة', 'minutes', 'minutes');
+    $$('#tramTrack .tram-station').forEach(function (b) { b.classList.remove('inpath'); });
+    tramPlaying = true;
+    var btn = document.getElementById('tramPlay');
+    if (btn) btn.disabled = true;
+    var cur = i1;
+    (function step() {
+      var st = vis[cur];
+      var btnEl = document.querySelector('[data-tram-station="' + st.id + '"]');
+      if (btnEl) btnEl.classList.add('inpath');
+      tramSetActive(st.id);
+      if (cur === i2) { tramPlaying = false; if (btn) btn.disabled = false; return; }
+      cur += dirn;
+      setTimeout(step, 650);
+    })();
+  }
+  function renderTrams() {
+    var wrap = document.getElementById('tramWrap');
+    if (!wrap) return;
+    var vis = tramVisible();
+    function opts(selected) {
+      return vis.map(function (s) {
+        return '<option value="' + s.id + '"' + (s.id === selected ? ' selected' : '') + '>' +
+          esc(tr('محطة', 'Station', 'Station') + ' ' + s.num + ' — ' + s.nameAr + ' (' + s.nameFr + ')') + '</option>';
+      }).join('');
+    }
+    wrap.innerHTML =
+      '<div class="tram-explorer" dir="rtl">' +
+      '<div class="row gap" style="flex-wrap:wrap;align-items:center;justify-content:space-between">' +
+      '<h3 style="margin:0">🚊 ' + esc(tr('مسار ترامواي سيدي بلعباس المتحرك', 'Itinéraire animé du tramway de Sidi Bel Abbès', 'Animated Sidi Bel Abbès tramway route')) + '</h3>' +
+      '<span class="pill">' + esc(tr('خط SETRAM — 22 محطة', 'Ligne SETRAM — 22 stations', 'SETRAM line — 22 stations')) + '</span></div>' +
+      '<div class="row gap mt" style="flex-wrap:wrap">' +
+      '<button type="button" class="btn ' + (tramMode === 'student' ? 'btn-primary' : 'btn-glass') + '" data-tram-mode="student">🎓 ' +
+      esc(tr('المحطات الجامعية والمحورية', 'Stations universitaires et pôles', 'University & hub stations')) + '</button>' +
+      '<button type="button" class="btn ' + (tramMode === 'full' ? 'btn-primary' : 'btn-glass') + '" data-tram-mode="full">🚊 ' +
+      esc(tr('المسار الكامل لترامواي سيدي بلعباس', 'Trajet complet du tramway de Sidi Bel Abbès', 'Full Sidi Bel Abbès tramway route')) + '</button></div>' +
+      '<div class="card mt"><h4 style="margin-top:0">🎛️ ' +
+      esc(tr('محاكي الرحلة (من محطة ← إلى محطة)', 'Simulateur de trajet (de → à)', 'Trip simulator (from → to)')) + '</h4>' +
+      '<div class="form-grid">' +
+      '<label><span>' + esc(tr('محطة الانطلاق', 'Station de départ', 'Origin station')) + '</span><select id="tramFrom" class="glass-input">' + opts(tramFromId) + '</select></label>' +
+      '<label><span>' + esc(tr('محطة الوصول', 'Station d’arrivée', 'Destination station')) + '</span><select id="tramTo" class="glass-input">' + opts(tramToId) + '</select></label>' +
+      '</div>' +
+      '<div class="row gap mt"><button type="button" class="btn btn-primary" id="tramPlay">▶️ ' +
+      esc(tr('تشغيل مسار الرحلة', 'Lancer le trajet', 'Run trip')) + '</button>' +
+      '<span class="dim small" id="tramTripInfo"></span></div></div>' +
+      '<div class="tram-track" id="tramTrack"><div class="tram-rail" aria-hidden="true"></div>' +
+      '<div class="tram-badge" id="tramBadge" data-station="' + tramActiveId + '" aria-hidden="true">🚊</div>' +
+      vis.map(function (s) {
+        return '<button type="button" class="tram-station' + (s.id === tramActiveId ? ' active' : '') + '" data-tram-station="' + s.id + '">' +
+          '<span class="tram-node" aria-hidden="true"></span>' +
+          '<span class="tram-st-name">' + esc(s.nameAr) + ' <span class="tram-st-fr">' + esc(s.nameFr) + '</span></span>' +
+          '<span class="pill tram-st-num">' + esc(tr('محطة', 'Station', 'Station') + ' ' + s.num) + '</span></button>';
+      }).join('') +
+      '</div>' +
+      '<div id="tramDetail" class="mt"></div>' +
+      '</div>';
+    wrap.querySelectorAll('[data-tram-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        tramMode = b.getAttribute('data-tram-mode') || 'full';
+        renderTrams();
+      });
+    });
+    wrap.querySelectorAll('[data-tram-station]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        $$('#tramTrack .tram-station').forEach(function (x) { x.classList.remove('inpath'); });
+        tramSetActive(b.getAttribute('data-tram-station'));
+      });
+    });
+    var play = document.getElementById('tramPlay');
+    if (play) play.addEventListener('click', tramPlayTrip);
+    tramSetActive(tramActiveId);
+  }
+
   function renderCampus() {
     var root = $('#campusRoot');
     if (!root) return;
+    var viewToggleHtml =
+      '<div class="row gap mt"><button type="button" class="btn ' + (facView === 'dir' ? 'btn-primary' : 'btn-glass') + '" data-fac-view="dir">🏛️ ' +
+      esc(tr('الكليات والمرافق', 'Facultés et services', 'Faculties & facilities')) + '</button>' +
+      '<button type="button" class="btn ' + (facView === 'tram' ? 'btn-primary' : 'btn-glass') + '" data-fac-view="tram">🚊 ' +
+      esc(tr('مسار ترامواي سيدي بلعباس المتحرك', 'Trajet animé du tramway de Sidi Bel Abbès', 'Animated Sidi Bel Abbès tram route')) + '</button></div>';
     var chipsHtml = FAC_CHIPS.map(function (c) {
       var lbl = lang() === 'fr' ? c.fr : (lang() === 'en' ? c.en : c.ar);
       var cls = c.key === facChip ? 'btn-primary' : 'btn-glass';
@@ -4848,10 +5075,12 @@
       '<div class="card"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap">' +
       '<span class="pill">🏛️ ' + esc(tr('9 كليات + معهد + مرافق', '9 facultés + institut + services', '9 faculties + institute + facilities')) + '</span>' +
       '<span class="dim small">UDL-SBA • SETRAM SBA</span><button type="button" class="btn btn-glass" data-fac-allmap>🗺️ ' + esc(tr('خريطة الكليات الشاملة', 'Carte complète des facultés', 'Full faculties map')) + '</button></div>' +
-      '<div class="search-wrap mt"><input id="facSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث بالكلية أو القسم أو محطة الترامواي…', 'Rechercher (faculté, département, arrêt de tramway)…', 'Search faculty, department or tram stop…')) + '" value="' + esc(facQuery) + '"></div>' +
+      viewToggleHtml +
+      '<div id="facDirPanel"' + (facView === 'tram' ? ' hidden' : '') + '><div class="search-wrap mt"><input id="facSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث بالكلية أو القسم أو محطة الترامواي…', 'Rechercher (faculté, département, arrêt de tramway)…', 'Search faculty, department or tram stop…')) + '" value="' + esc(facQuery) + '"></div>' +
       '<div class="fac-chips mt">' + chipsHtml + '</div>' +
-      '<p class="dim small mt" id="facCount" style="margin-bottom:0"></p></div>' +
-      '<div class="grid3 mt" id="facGrid">' + facCardsHtml() + '</div>' +
+      '<p class="dim small mt" id="facCount" style="margin-bottom:0"></p></div></div>' +
+      '<div class="grid3 mt" id="facGrid"' + (facView === 'tram' ? ' hidden' : '') + '>' + facCardsHtml() + '</div>' +
+      '<div id="tramWrap"' + (facView === 'tram' ? '' : ' hidden') + '></div>' +
       '<input type="file" id="facPhotoIn" accept="image/*" hidden>';
     var si = $('#facSearch');
     if (si) {
@@ -4863,6 +5092,9 @@
     });
     var allMapBtn = root.querySelector('[data-fac-allmap]');
     if (allMapBtn) allMapBtn.addEventListener('click', function () { facOpenAllMap(); });
+    $$('[data-fac-view]', root).forEach(function (b) {
+      b.addEventListener('click', function () { facView = b.getAttribute('data-fac-view') || 'dir'; renderCampus(); });
+    });
     facWireCards(root);
     var fin = document.getElementById('facPhotoIn');
     if (fin) fin.addEventListener('change', function () {
@@ -4880,6 +5112,7 @@
       });
     });
     facUpdateCount();
+    if (facView === 'tram') renderTrams();
     facResolvePhotos(root);
   }
 
