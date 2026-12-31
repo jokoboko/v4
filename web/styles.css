@@ -602,3 +602,13 @@ input[type="file"].glass-input{padding:10px 12px}
 .md-out li{margin:2px 0}
 .md-out h4,.md-out h5,.md-out h6{margin:12px 0 6px}
 .md-out h4:first-child,.md-out h5:first-child,.md-out h6:first-child{margin-top:0}
+
+/* Lectures+: OCR search snippet, QCM, PDF downloads */
+.lec-snippet{display:block;margin-top:8px;padding:7px 10px;border-radius:10px;background:rgba(129,140,248,.10);border:1px solid rgba(129,140,248,.25);font-size:.82rem;color:var(--ink-dim);white-space:normal}
+.lec-snippet mark{background:#facc15;color:#111827;border-radius:3px;padding:0 2px}
+.qcm-q{border-top:1px solid rgba(129,140,248,.18);padding-top:10px;margin-top:10px}
+.qcm-q:first-of-type{border-top:none}
+.qcm-q .qcm-opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.qcm-opt.qcm-correct{background:#16a34a!important;border-color:#16a34a;color:#fff}
+.qcm-opt.qcm-wrong{background:#dc2626!important;border-color:#dc2626;color:#fff}
+.qcm-answer{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(22,163,74,.10);border:1px solid rgba(22,163,74,.30);font-size:.88rem}

@@ -3,8 +3,8 @@
    AI calls are POSTs to /api/chat (or provider APIs) and are never cached. */
 'use strict';
 
-var CACHE = 'rafiq-talib-v14';
-var CDN_CACHE = 'rafiq-talib-cdn-v14';
+var CACHE = 'rafiq-talib-v15';
+var CDN_CACHE = 'rafiq-talib-cdn-v15';
 var ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,9 @@ var ASSETS = [
   './app.js',
   './ai-client.js',
   './manifest.json',
+  // jsPDF (CDN): precached for lecture/subject PDF downloads; the CDN runtime
+  // cache below also stores it (and Tesseract/PptxGenJS) after first fetch.
+  'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
 ];
 
 self.addEventListener('install', function (event) {
