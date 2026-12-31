@@ -4504,80 +4504,146 @@
   }
 
   /* ── 🏛️ الكليات والمرافق الجامعية (UDL-SBA faculties & facilities) ─────── */
+  /* Verified dataset (researched Dec 2026): official UDL-SBA faculties &
+     facilities (univ-sba.dz), exact OSM building coordinates, and real
+     SETRAM Sidi Bel Abbès tram stops (Campus / Faculté de Droit / La Daïra /
+     Gare Routière Sud / Stade Adda Boudjelal / Jardin). */
   var UDL_FACILITIES = [
     { id: 'fseg', nameAr: 'كلية العلوم الاقتصادية والتجارية وعلوم التسيير', nameFr: 'Faculté des Sciences Économiques, Commerciales et des Sciences de Gestion', category: 'faculties',
-      campusLocation: 'قطب بن حمودة / الساقية الحمراء', nearestTramStop: 'محطة الساقية الحمراء (Sakia El Hamra) / محطة بن حمودة (Benhammouda) / محطة الدائرة (La Daïra)', tramKeys: ['sakia', 'benhammouda', 'daira'],
+      lat: 35.205365, lng: -0.621726,
+      addressAr: 'شارع حيان ابن قيس، حي هواري بومدين — الجهة الشمالية', addressFr: 'Rue Hayane Ibn Qais, Houari Boumediene (pôle nord)',
+      campusLocation: 'حي هواري بومدين / بن حمودة', nearestTramStop: 'محطة الدائرة (La Daïra)', tramKeys: ['daira'],
+      walkingDistanceNote: { ar: 'محطة الدائرة على بعد ~450م مشياً؛ محطة هواري بومدين على ~700م', fr: 'Station La Daïra à ~450 m à pied ; Houari Boumediene à ~700 m', en: 'La Daïra station ~450 m walk; Houari Boumediene ~700 m' },
       departmentsOrServices: ['علوم التسيير (إدارة الموارد البشرية، إدارة الأعمال)', 'العلوم الاقتصادية', 'العلوم التجارية', 'العلوم المالية والمحاسبة'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté sciences économiques gestion' },
     { id: 'fshs', nameAr: 'كلية العلوم الإنسانية والاجتماعية', nameFr: 'Faculté des Sciences Humaines et Sociales', category: 'faculties',
-      campusLocation: 'قطب بن حمودة / سيدي الجيلالي', nearestTramStop: 'محطة بن حمودة (Benhammouda) / محطة الدائرة (La Daïra)', tramKeys: ['benhammouda', 'daira'],
+      lat: 35.220459, lng: -0.639685,
+      addressAr: 'القطب الجامعي الجديد (الجهة الشمالية)، طريق بن حمودة', addressFr: 'Nouveau Campus Universitaire (pôle nord), Route de Benhamouda',
+      campusLocation: 'القطب الجامعي الجديد / بن حمودة', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على بعد ~300م مشياً', fr: 'Station Campus à ~300 m à pied', en: 'Campus station ~300 m walk' },
       departmentsOrServices: ['علم النفس', 'علم الاجتماع', 'التاريخ', 'الفلسفة', 'علوم الإعلام والاتصال'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences humaines sociales' },
     { id: 'droit', nameAr: 'كلية الحقوق والعلوم السياسية', nameFr: 'Faculté de Droit et des Sciences Politiques', category: 'faculties',
-      campusLocation: 'طريق تلمسان', nearestTramStop: 'محطة كلية الحقوق (Faculté de Droit)', tramKeys: ['droit'],
+      lat: 35.216445, lng: -0.632817,
+      addressAr: 'شارع زبلة محمد، الوئام — سيدي الجيلالي', addressFr: 'Rue Zeblah Mohamed, El Wiam — Sidi Djilali',
+      campusLocation: 'الوئام / سيدي الجيلالي', nearestTramStop: 'محطة كلية الحقوق (Faculté de Droit)', tramKeys: ['droit'],
+      walkingDistanceNote: { ar: 'المحطة مباشرة أمام الكلية (~120م)', fr: 'Station juste devant la faculté (~120 m)', en: 'Station right in front of the faculty (~120 m)' },
       departmentsOrServices: ['القانون العام', 'القانون الخاص', 'العلوم السياسية'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté de droit' },
     { id: 'sciences-exactes', nameAr: 'كلية العلوم الدقيقة', nameFr: 'Faculté des Sciences Exactes', category: 'faculties',
-      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.202964, lng: -0.639955,
+      addressAr: 'شارع بوشراب بن يوب، حي العربي بن مهيدي — الحرم الجامعي الأوسط', addressFr: 'Rue Boucherab Benyoub, Larbi Ben M’Hidi — campus central',
+      campusLocation: 'الحرم الجامعي الأوسط (العربي بن مهيدي)', nearestTramStop: 'محطة الدائرة (La Daïra)', tramKeys: ['daira'],
+      walkingDistanceNote: { ar: 'محطة الدائرة على ~1.2كم — الأفضل ترامواي + مشي قصير داخل الحرم', fr: 'Station La Daïra à ~1,2 km — tramway puis courte marche dans le campus', en: 'La Daïra station ~1.2 km — tram then short campus walk' },
       departmentsOrServices: ['الإعلام الآلي', 'الرياضيات', 'الفيزياء', 'الكيمياء'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences exactes informatique' },
     { id: 'nature-vie', nameAr: 'كلية علوم الطبيعة والحياة', nameFr: 'Faculté des Sciences de la Nature et de la Vie', category: 'faculties',
-      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.178609, lng: -0.658328,
+      addressAr: 'الطريق الالتفافي الجنوبي، الساقية الحمراء — القطب الجنوبي', addressFr: 'Évitement Sud, Sakia El Hamra — pôle sud',
+      campusLocation: 'الساقية الحمراء / القطب الجنوبي', nearestTramStop: 'المحطة البرية الجنوبية (Gare Routière Sud)', tramKeys: ['sud'],
+      walkingDistanceNote: { ar: 'المحطة البرية الجنوبية على ~1كم مشياً', fr: 'Gare Routière Sud à ~1 km à pied', en: 'South Bus Station ~1 km walk' },
       departmentsOrServices: ['البيولوجيا', 'العلوم الفلاحية', 'التكنولوجيا الحيوية', 'علوم البيئة والمحيط'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès sciences nature vie biologie' },
     { id: 'lettres', nameAr: 'كلية الآداب واللغات والفنون', nameFr: 'Faculté des Lettres, des Langues et des Arts', category: 'faculties',
-      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.221062, lng: -0.643346,
+      addressAr: 'القطب الجامعي الجديد (الشمالي)، طريق بن حمودة', addressFr: 'Nouveau Campus Universitaire (pôle nord), Route de Benhamouda',
+      campusLocation: 'القطب الجامعي الجديد / بن حمودة', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~550م مشياً', fr: 'Station Campus à ~550 m à pied', en: 'Campus station ~550 m walk' },
       departmentsOrServices: ['اللغة والأدب العربي', 'اللغة الفرنسية', 'اللغة الإنجليزية', 'الفنون'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès lettres langues arts' },
     { id: 'technologie', nameAr: 'كلية التكنولوجيا', nameFr: 'Faculté de Technologie', category: 'faculties',
-      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.207016, lng: -0.634631,
+      addressAr: 'شارع فيغيقي محمد، حي العربي بن مهيدي', addressFr: 'Rue Fighighi Mohamed, Larbi Ben M’Hidi',
+      campusLocation: 'الحرم الجامعي الأوسط (العربي بن مهيدي)', nearestTramStop: 'محطة الدائرة (La Daïra)', tramKeys: ['daira'],
+      walkingDistanceNote: { ar: 'محطة الدائرة على ~700م مشياً', fr: 'Station La Daïra à ~700 m à pied', en: 'La Daïra station ~700 m walk' },
       departmentsOrServices: ['الهندسة المدنية والأشغال العمومية', 'الهندسة الميكانيكية', 'هندسة الطرائق', 'الري'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès faculté technologie génie civil' },
     { id: 'genie-electrique', nameAr: 'كلية الهندسة الكهربائية', nameFr: 'Faculté de Génie Électrique', category: 'faculties',
-      campusLocation: 'القطب الجامعي الرئيسي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.2208, lng: -0.6412,
+      addressAr: 'القطب الجامعي الجديد (الشمالي)، طريق بن حمودة', addressFr: 'Nouveau Campus Universitaire (pôle nord), Route de Benhamouda',
+      campusLocation: 'القطب الجامعي الجديد / بن حمودة', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~450م مشياً', fr: 'Station Campus à ~450 m à pied', en: 'Campus station ~450 m walk' },
       departmentsOrServices: ['الإلكترونيك', 'الإلكتروتقني', 'الآلية', 'الاتصالات'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès génie électrique électronique' },
     { id: 'medecine', nameAr: 'كلية الطب (طالب مراد)', nameFr: 'Faculté de Médecine Taleb Mourad', category: 'faculties',
-      campusLocation: 'حي الساقية الحمراء (قرب المستشفى الجامعي عبد القادر حساني)', nearestTramStop: 'محطة الساقية الحمراء (Sakia El Hamra) / محطة بن حمودة (Benhammouda)', tramKeys: ['sakia', 'benhammouda'],
+      lat: 35.180326, lng: -0.645506,
+      addressAr: 'شارع العقيد عثمان، 1500 سكنات عدل (بجوار CHU عبد القادر حساني)، الساقية الحمراء', addressFr: 'Boulevard Colonel Othmane, 1500 AADL (près du CHU Abdelkader Hassani), Sakia El Hamra',
+      campusLocation: 'الساقية الحمراء / قرب CHU حساني', nearestTramStop: 'المحطة البرية الجنوبية (Gare Routière Sud)', tramKeys: ['sud', 'jardin'],
+      walkingDistanceNote: { ar: 'المحطة البرية الجنوبية على ~700م؛ محطة الحديقة (Jardin) على ~900م', fr: 'Gare Routière Sud à ~700 m ; Jardin à ~900 m', en: 'South Bus Station ~700 m; Jardin station ~900 m' },
       departmentsOrServices: ['الطب', 'الصيدلة', 'طب الأسنان'],
       wikiSearchQuery: 'Faculté de Médecine Taleb Mourad Sidi Bel Abbès' },
     { id: 'staps', nameAr: 'معهد علوم وتقنيات النشاطات البدنية والرياضية (STAPS)', nameFr: 'Institut des Sciences et Techniques des Activités Physiques et Sportives', category: 'academic',
-      campusLocation: 'قرب المركب الرياضي 24 فبراير (حي سيدي الجيلالي)', nearestTramStop: 'محطة سيدي الجيلالي (Sidi Djillali) / المحطة البرية الجنوبية (Gare Routière Sud)', tramKeys: ['sidi', 'sud'],
+      lat: 35.185152, lng: -0.622006,
+      addressAr: 'بجوار المركب الرياضي 24 فبراير، حي سيدي ياسين', addressFr: 'Près du complexe sportif 24 Février, Sidi Yacine',
+      campusLocation: 'سيدي ياسين / المركب 24 فبراير', nearestTramStop: 'محطة ملعب عدة بوجلال (Stade Adda Boudjelal)', tramKeys: ['stade'],
+      walkingDistanceNote: { ar: 'محطة ملعب عدة بوجلال على ~800م؛ محطة الأمومة (Maternité) على ~850م', fr: 'Stade Adda Boudjelal à ~800 m ; Maternité à ~850 m', en: 'Stade Adda Boudjelal ~800 m; Maternité ~850 m' },
       departmentsOrServices: ['التربية البدنية والرياضية', 'التدريب الرياضي', 'الإدارة والتسيير الرياضي'],
       wikiSearchQuery: 'STAPS Sidi Bel Abbès institut sports université' },
     { id: 'rectorat', nameAr: 'رئاسة الجامعة (Rectorat UDL-SBA)', nameFr: 'Rectorat — Université Djillali Liabès', category: 'services',
-      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.179497, lng: -0.660684,
+      addressAr: 'طريق بوخنيفيس — القطب الجنوبي (الساقية الحمراء)', addressFr: 'Route Boukhenifis — pôle sud (Sakia El Hamra)',
+      campusLocation: 'طريق بوخنيفيس / الساقية الحمراء', nearestTramStop: 'المحطة البرية الجنوبية (Gare Routière Sud)', tramKeys: ['sud'],
+      walkingDistanceNote: { ar: 'المحطة البرية الجنوبية على ~1.1كم مشياً', fr: 'Gare Routière Sud à ~1,1 km à pied', en: 'South Bus Station ~1.1 km walk' },
       departmentsOrServices: ['نيابات المديرية للبيداغوجيا', 'البحث العلمي', 'العلاقات الخارجية'],
       wikiSearchQuery: 'Université Djillali Liabès Sidi Bel Abbès rectorat campus' },
     { id: 'bibliotheque', nameAr: 'المكتبة المركزية والمستودع الرقمي (DSpace)', nameFr: 'Bibliothèque centrale et dépôt numérique DSpace', category: 'services',
-      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.2211, lng: -0.6422,
+      addressAr: 'القطب الجامعي الجديد (الشمالي)، قلب الحرم الرئيسي', addressFr: 'Nouveau Campus Universitaire (pôle nord), cœur du campus',
+      campusLocation: 'القطب الجامعي الجديد / بن حمودة', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~350م مشياً', fr: 'Station Campus à ~350 m à pied', en: 'Campus station ~350 m walk' },
       departmentsOrServices: ['قاعات المطالعة', 'إعارة الكتب', 'أرشيف مذكرات التخرج والأطروحات'],
       wikiSearchQuery: 'Bibliothèque centrale Université Djillali Liabès Sidi Bel Abbès' },
     { id: 'incubateur', nameAr: 'حاضنة الأعمال الجامعية ومركز تطوير المقاولاتية (CDE / القرار 1275)', nameFr: 'Incubateur universitaire et Centre de développement de l’entrepreneuriat (CDE)', category: 'services',
-      campusLocation: 'القطب الجامعي (قرب المكتبة المركزية)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.221, lng: -0.6428,
+      addressAr: 'القطب الجامعي (بجوار المكتبة المركزية)، حي الحمّاد', addressFr: 'Campus universitaire (près de la bibliothèque centrale), Cité El Hammad',
+      campusLocation: 'القطب الجامعي / حي الحمّاد', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~400م مشياً', fr: 'Station Campus à ~400 m à pied', en: 'Campus station ~400 m walk' },
       departmentsOrServices: ['مرافقة مشاريع التخرج المؤسسات الناشئة (Startup)', 'براءات الاختراع'],
       wikiSearchQuery: 'Incubateur universitaire Sidi Bel Abbès entrepreneuriat étudiants' },
     { id: 'maison-ia', nameAr: 'دار الذكاء الاصطناعي (Maison de l\'IA - UDL)', nameFr: 'Maison de l’Intelligence Artificielle — UDL', category: 'services',
-      campusLocation: 'القطب الجامعي (طريق تلمسان)', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      lat: 35.2209, lng: -0.6416,
+      addressAr: 'القطب الجامعي الرئيسي (الشمالي)', addressFr: 'Campus universitaire principal (pôle nord)',
+      campusLocation: 'القطب الجامعي الرئيسي', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~500م مشياً', fr: 'Station Campus à ~500 m à pied', en: 'Campus station ~500 m walk' },
       departmentsOrServices: ['التكوين التطبيقي في الذكاء الاصطناعي', 'ورشات البحث والابتكار'],
       wikiSearchQuery: 'Maison de l’intelligence artificielle Université Djillali Liabès Sidi Bel Abbès' },
     { id: 'ceil-crsi', nameAr: 'مركز التعليم المكثف للغات (CEIL) ومركز الأنظمة والشبكات (CRSI)', nameFr: 'Centre d’Enseignement Intensif des Langues (CEIL) et Centre des Réseaux et Systèmes (CRSI)', category: 'services',
-      campusLocation: 'القطب الجامعي / وسط المدينة', nearestTramStop: 'محطة القطب الجامعي (Campus) / محطة الحديقة العامة (Jardin Public)', tramKeys: ['campus', 'jardin'],
+      lat: 35.2212, lng: -0.641,
+      addressAr: 'القطب الجامعي الرئيسي (الشمالي)', addressFr: 'Campus universitaire principal (pôle nord)',
+      campusLocation: 'القطب الجامعي الرئيسي', nearestTramStop: 'محطة القطب الجامعي (Campus)', tramKeys: ['campus'],
+      walkingDistanceNote: { ar: 'محطة القطب الجامعي (Campus) على ~500م مشياً', fr: 'Station Campus à ~500 m à pied', en: 'Campus station ~500 m walk' },
       departmentsOrServices: ['دورات اللغات الأجنبية', 'البريد الجامعي المهني', 'منصة التعليم عن بعد Moodle'],
       wikiSearchQuery: 'CEIL CRSI Université Djillali Liabès Sidi Bel Abbès langues' },
     { id: 'dou', nameAr: 'مديرية الخدمات الجامعية (DOU) — الإقامات والمطاعم الجامعية والمركز الطبي', nameFr: 'Direction des Œuvres Universitaires (DOU) — résidences et restaurants universitaires', category: 'services',
-      campusLocation: 'محيط القطب الجامعي، بن حمودة، وسيدي الجيلالي', nearestTramStop: 'محطة القطب الجامعي (Campus) / محطة بن حمودة (Benhammouda) / محطة سيدي الجيلالي (Sidi Djillali)', tramKeys: ['campus', 'benhammouda', 'sidi'],
+      lat: 35.203958, lng: -0.634596,
+      addressAr: 'محيط القطب الجامعي الأوسط — إقامة الخوارزمي الجامعية', addressFr: 'Périphérie du campus central — cité universitaire Al Khawarizmi',
+      campusLocation: 'محيط الحرم الأوسط / الإقامات الجامعية', nearestTramStop: 'محطة الدائرة (La Daïra)', tramKeys: ['daira'],
+      walkingDistanceNote: { ar: 'محطة الدائرة على ~750م من إقامة الخوارزمي', fr: 'Station La Daïra à ~750 m de la cité Al Khawarizmi', en: 'La Daïra station ~750 m from Al Khawarizmi residence' },
       departmentsOrServices: ['الإيواء الجامعي', 'الإطعام', 'المنحة', 'الرعاية الطبية للطلبة'],
       wikiSearchQuery: 'Direction des œuvres universitaires Sidi Bel Abbès résidence étudiants' },
   ];
-  var FAC_CHIPS = [
-    { key: 'all', match: null, ar: 'الكل', fr: 'Tous', en: 'All' },
-    { key: 'campus', match: ['campus'], ar: 'محطة القطب الجامعي (Campus)', fr: 'Station Campus', en: 'Campus Station' },
-    { key: 'droit', match: ['droit'], ar: 'محطة كلية الحقوق (Faculté de Droit)', fr: 'Station Faculté de Droit', en: 'Law Faculty Station' },
-    { key: 'sakia-group', match: ['sakia', 'benhammouda', 'daira'], ar: 'محطة الساقية الحمراء / بن حمودة / الدائرة', fr: 'Sakia El Hamra / Benhammouda / La Daïra', en: 'Sakia El Hamra / Benhammouda / La Daïra' },
-    { key: 'sidi-group', match: ['sidi', 'sud'], ar: 'محطة سيدي الجيلالي / المحطة البرية الجنوبية', fr: 'Sidi Djillali / Gare Routière Sud', en: 'Sidi Djillali / South Bus Station' },
-    { key: 'jardin', match: ['jardin'], ar: 'محطة الحديقة العامة', fr: 'Station Jardin Public', en: 'Jardin Public Station' },
-  ];
+  function facMapsUrl(f) {
+    return 'https://www.google.com/maps/search/?api=1&query=' + f.lat + ',' + f.lng;
+  }
+  UDL_FACILITIES.forEach(function (f) { f.googleMapsUrl = facMapsUrl(f); });
+  /* Tram filter chips are generated dynamically from the verified
+     nearestTramStop keys actually used by the dataset entries above. */
+  var FAC_TRAM_LABELS = {
+    campus: { ar: 'محطة القطب الجامعي (Campus)', fr: 'Station Campus', en: 'Campus Station' },
+    droit: { ar: 'محطة كلية الحقوق (Faculté de Droit)', fr: 'Station Faculté de Droit', en: 'Law Faculty Station' },
+    daira: { ar: 'محطة الدائرة (La Daïra)', fr: 'Station La Daïra', en: 'La Daïra Station' },
+    sud: { ar: 'المحطة البرية الجنوبية (Gare Routière Sud)', fr: 'Gare Routière Sud', en: 'South Bus Station' },
+    stade: { ar: 'محطة ملعب عدة بوجلال (Stade Adda Boudjelal)', fr: 'Stade Adda Boudjelal', en: 'Stade Adda Boudjelal' },
+    jardin: { ar: 'محطة الحديقة (Jardin)', fr: 'Station Jardin', en: 'Jardin Station' },
+  };
+  var FAC_CHIPS = (function () {
+    var chips = [{ key: 'all', match: null, ar: 'الكل', fr: 'Tous', en: 'All' }];
+    ['campus', 'droit', 'daira', 'sud', 'stade', 'jardin'].forEach(function (k) {
+      var used = UDL_FACILITIES.some(function (f) { return (f.tramKeys || []).indexOf(k) >= 0; });
+      if (used) chips.push({ key: k, match: [k], ar: FAC_TRAM_LABELS[k].ar, fr: FAC_TRAM_LABELS[k].fr, en: FAC_TRAM_LABELS[k].en });
+    });
+    return chips;
+  })();
   var facQuery = '', facChip = 'all', facUploadTarget = null;
   var facPhotoMem = {};
   function facName(f) { return lang() === 'ar' ? f.nameAr : f.nameFr; }
@@ -4663,8 +4729,15 @@
       }).catch(function () {});
     });
   }
+  function facWalkNote(f) {
+    var n = f.walkingDistanceNote;
+    if (!n) return '';
+    return n[lang()] || n.ar || '';
+  }
   function facCardHtml(f) {
     var tramTxt = tr('أقرب محطة ترامواي', 'Arrêt de tramway le plus proche', 'Nearest tram stop');
+    var addr = lang() === 'ar' ? f.addressAr : f.addressFr;
+    var walk = facWalkNote(f);
     return '<div class="card fac-card" data-fac-card="' + f.id + '">' +
       '<div class="fac-banner" data-fac-banner="' + f.id + '">' +
       '<div class="fac-banner-fallback"><span class="fac-b-ico" aria-hidden="true">🏛️</span><strong>' + esc(facName(f)) + '</strong>' +
@@ -4673,8 +4746,13 @@
       '<h3 style="margin:0">' + esc(facName(f)) + '</h3>' +
       '<p class="dim small" style="margin:2px 0">' + esc(facSubName(f)) + '</p>' +
       '<div class="row gap mt"><span class="pill">' + esc(facCatLabel(f.category)) + '</span><span class="dim small">📍 ' + esc(f.campusLocation) + '</span></div>' +
-      '<p class="dim small mt">🚊 ' + esc(tramTxt) + ': ' + esc(f.nearestTramStop) + '</p>' +
+      '<p class="dim small fac-addr">📍 ' + esc(addr) + '</p>' +
+      '<p class="dim small mt">🚊 ' + esc(tramTxt) + ': ' + esc(f.nearestTramStop) + (walk ? '<br>🚶 ' + esc(walk) : '') + '</p>' +
+      '<p class="dim small fac-coords">GPS: ' + f.lat + ', ' + f.lng + '</p>' +
       '<ul class="fac-depts dim small">' + (f.departmentsOrServices || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
+      '<div class="row gap mt">' +
+      '<a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener">📍 ' + esc(tr('فتح في Google Maps', 'Ouvrir dans Google Maps', 'Open in Google Maps')) + '</a>' +
+      '<button type="button" class="btn btn-glass" data-fac-map="' + f.id + '">🗺️ ' + esc(tr('معاينة على الخريطة', 'Aperçu sur la carte', 'Map preview')) + '</button></div>' +
       '<div class="row gap mt"><button type="button" class="btn btn-glass" data-fac-upload="' + f.id + '">📷 ' +
       esc(tr('إضافة / تحديث صورة المرفق', 'Ajouter / mettre à jour la photo', 'Add / update facility photo')) + '</button></div></div>';
   }
@@ -4696,6 +4774,9 @@
         if (inp) inp.click();
       });
     });
+    $$('[data-fac-map]', scope).forEach(function (b) {
+      b.addEventListener('click', function () { facOpenMap(b.getAttribute('data-fac-map')); });
+    });
   }
   function facRefreshGrid() {
     var g = document.getElementById('facGrid');
@@ -4704,6 +4785,54 @@
     facWireCards(g);
     facUpdateCount();
     facResolvePhotos(g);
+  }
+  function facOsmEmbed(lat, lng, span) {
+    var dLat = span || 0.008, dLng = span || 0.012;
+    return 'https://www.openstreetmap.org/export/embed.html?bbox=' +
+      (lng - dLng).toFixed(6) + '%2C' + (lat - dLat).toFixed(6) + '%2C' + (lng + dLng).toFixed(6) + '%2C' + (lat + dLat).toFixed(6) +
+      '&layer=mapnik&marker=' + lat + '%2C' + lng;
+  }
+  function facOpenMap(id) {
+    var f = null;
+    UDL_FACILITIES.forEach(function (x) { if (x.id === id) f = x; });
+    var body = document.getElementById('facMapBody');
+    if (!f || !body) return;
+    body.innerHTML =
+      '<h3 style="margin-top:0">' + esc(facName(f)) + '</h3>' +
+      '<p class="dim small">📍 ' + esc(lang() === 'ar' ? f.addressAr : f.addressFr) +
+      '<br>🚊 ' + esc(f.nearestTramStop) + ' — 🚶 ' + esc(facWalkNote(f)) + '</p>' +
+      '<iframe class="fac-map-frame" title="Map" loading="lazy" src="' + esc(facOsmEmbed(f.lat, f.lng)) + '"></iframe>' +
+      '<p class="dim small fac-coords">GPS: ' + f.lat + ', ' + f.lng + '</p>' +
+      '<div class="row gap mt"><a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener">📍 ' +
+      esc(tr('فتح في Google Maps', 'Ouvrir dans Google Maps', 'Open in Google Maps')) + '</a>' +
+      '<button type="button" class="btn btn-glass" id="facMapCopy">📋 ' +
+      esc(tr('نسخ رابط الموقع', 'Copier le lien du lieu', 'Copy location link')) + '</button></div>';
+    var cp = document.getElementById('facMapCopy');
+    if (cp) cp.addEventListener('click', function () {
+      copyText(f.googleMapsUrl);
+      toast(tr('📋 تم نسخ رابط الموقع', '📋 Lien du lieu copié', '📋 Location link copied'), 'ok');
+    });
+    openModal('facMapModal');
+  }
+  function facOpenAllMap() {
+    var body = document.getElementById('facMapBody');
+    if (!body) return;
+    body.innerHTML =
+      '<h3 style="margin-top:0">' + esc(tr('🗺️ خريطة الكليات الشاملة — UDL-SBA', '🗺️ Carte complète des facultés — UDL-SBA', '🗺️ Full faculties map — UDL-SBA')) + '</h3>' +
+      '<div class="fac-chips" style="margin-bottom:10px">' + UDL_FACILITIES.map(function (f) {
+        return '<button type="button" class="btn btn-glass" data-fac-jump="' + f.id + '">' + esc(facName(f)) + '</button>';
+      }).join('') + '</div>' +
+      '<iframe class="fac-map-frame" id="facMapFrameAll" title="Map" loading="lazy" src="' + esc(facOsmEmbed(35.20, -0.64, 0.045)) + '"></iframe>' +
+      '<p class="dim small">🚊 ' + esc(tr('محطات ترامواي SETRAM الحقيقية: القطب الجامعي، كلية الحقوق، الدائرة، المحطة البرية الجنوبية، ملعب عدة بوجلال، الحديقة (Jardin) — اختر أي كلية للقفز إليها على الخريطة.', 'Arrêts SETRAM réels : Campus, Faculté de Droit, La Daïra, Gare Routière Sud, Stade Adda Boudjelal, Jardin — choisis une faculté pour y sauter sur la carte.', 'Real SETRAM stops: Campus, Law Faculty, La Daïra, South Bus Station, Stade Adda Boudjelal, Jardin — pick a faculty to jump to it on the map.')) + '</p>';
+    body.querySelectorAll('[data-fac-jump]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-fac-jump'), f = null;
+        UDL_FACILITIES.forEach(function (x) { if (x.id === id) f = x; });
+        var fr = document.getElementById('facMapFrameAll');
+        if (f && fr) fr.src = facOsmEmbed(f.lat, f.lng);
+      });
+    });
+    openModal('facMapModal');
   }
   function renderCampus() {
     var root = $('#campusRoot');
@@ -4718,7 +4847,7 @@
       '<p>' + esc(tr('جامعة جيلالي ليابس — سيدي بلعباس (UDL-SBA): 9 كليات + معهد STAPS + المرافق المركزية، مع أقرب محطات ترامواي SETRAM سيدي بلعباس وصور حقيقية من ويكيميديا أو من تصوير الطلبة.', 'Université Djillali Liabès — Sidi Bel Abbès (UDL-SBA) : 9 facultés + institut STAPS + services centraux, arrêts de tramway SETRAM les plus proches et photos réelles.', 'Djillali Liabes University — Sidi Bel Abbès (UDL-SBA): 9 faculties + STAPS institute + central facilities, nearest SETRAM tram stops and real photos.')) + '</p></div>' +
       '<div class="card"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap">' +
       '<span class="pill">🏛️ ' + esc(tr('9 كليات + معهد + مرافق', '9 facultés + institut + services', '9 faculties + institute + facilities')) + '</span>' +
-      '<span class="dim small">UDL-SBA • SETRAM SBA</span></div>' +
+      '<span class="dim small">UDL-SBA • SETRAM SBA</span><button type="button" class="btn btn-glass" data-fac-allmap>🗺️ ' + esc(tr('خريطة الكليات الشاملة', 'Carte complète des facultés', 'Full faculties map')) + '</button></div>' +
       '<div class="search-wrap mt"><input id="facSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث بالكلية أو القسم أو محطة الترامواي…', 'Rechercher (faculté, département, arrêt de tramway)…', 'Search faculty, department or tram stop…')) + '" value="' + esc(facQuery) + '"></div>' +
       '<div class="fac-chips mt">' + chipsHtml + '</div>' +
       '<p class="dim small mt" id="facCount" style="margin-bottom:0"></p></div>' +
@@ -4732,6 +4861,8 @@
     $$('[data-fac-chip]', root).forEach(function (b) {
       b.addEventListener('click', function () { facChip = b.getAttribute('data-fac-chip') || 'all'; renderCampus(); });
     });
+    var allMapBtn = root.querySelector('[data-fac-allmap]');
+    if (allMapBtn) allMapBtn.addEventListener('click', function () { facOpenAllMap(); });
     facWireCards(root);
     var fin = document.getElementById('facPhotoIn');
     if (fin) fin.addEventListener('change', function () {

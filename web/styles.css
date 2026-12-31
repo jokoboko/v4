@@ -623,3 +623,8 @@ input[type="file"].glass-input{padding:10px 12px}
 .fac-chips{display:flex;flex-wrap:wrap;gap:8px}
 .fac-depts{margin:4px 0 0;padding-inline-start:18px}
 .fac-depts li{margin:2px 0}
+
+/* Campus maps (Google Maps links + OSM embed preview) */
+.fac-map-frame{width:100%;height:320px;border:0;border-radius:12px;display:block}
+.fac-coords{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;direction:ltr;text-align:start}
+.fac-addr{margin:6px 0 0}
