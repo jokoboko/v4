@@ -3829,7 +3829,7 @@
       '<span class="dim small"><span class="ai-dot-live' + (info.on ? '' : ' ai-dot-off') + '" aria-hidden="true"></span> ' + esc(info.on ? (tr('الذكاء الاصطناعي مفعّل', 'IA activée', 'AI active') + (info.provider ? ' — ' + info.provider : '')) : tr('الوضع الأوفلاين (OCR محلي)', 'Mode hors-ligne (OCR local)', 'Offline mode (local OCR)')) + '</span>' +
       '</div>' +
       '<div class="row gap mt"><span class="pill">' + esc(t.subjects + ' ' + tr('مواد', 'matières', 'subjects')) + '</span><span class="pill ok">' + esc(t.cours + ' ' + tr('محاضرات', 'cours', 'lectures')) + '</span><span class="pill warn">' + esc(t.td + ' TD') + '</span>' + (t.tp ? '<span class="pill">' + esc(t.tp + ' TP') + '</span>' : '') + '</div>' +
-      '<div class="search-wrap mt"><input id="lecSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث في دروسي بالعنوان أو المادة…', 'Rechercher dans Mes cours (titre/matière)…', 'Search My Lectures by title/subject…')) + '" value="' + esc(lecQuery) + '"></div>' +
+      '<div class="search-wrap mt"><input id="lecSearch" type="search" class="glass-input" placeholder="' + esc(tr('ابحث داخل محتوى الصور والنصوص والعناوين…', 'Rechercher dans le contenu (images, texte, titres)…', 'Search inside photos, text & titles…')) + '" value="' + esc(lecQuery) + '"></div>' +
       '</div>' +
       '<div id="lecBody">' + lecBodyHtml() + '</div>';
     var briefBtn = $('#lecBriefBtn');
@@ -3865,7 +3865,7 @@
     if (q) {
       subs = subs.filter(function (s) {
         if ((s.name || '').toLowerCase().indexOf(q) >= 0) return true;
-        return lecSessions().some(function (x) { return x.subjectId === s.id && (x.title || '').toLowerCase().indexOf(q) >= 0; });
+        return lecSessions().some(function (x) { return x.subjectId === s.id && lecSessMatches(x, q); });
       });
     }
     if (!lecSubjects().length) {
@@ -3883,7 +3883,8 @@
         '<div class="row gap mt"><button type="button" class="btn btn-primary" data-lec-open="' + s.id + '">' + esc(tr('فتح المجلد', 'Ouvrir le dossier', 'Open folder')) + '</button>' +
         '<button type="button" class="btn btn-glass" data-lec-add="' + s.id + '">📷 ' + esc(tr('إضافة درس / TD', 'Ajouter cours / TD', 'Add lecture / TD')) + '</button></div>' +
         '<div class="row gap mt"><button type="button" class="btn btn-glass" data-lec-edit="' + s.id + '">✎ ' + esc(tr('تعديل', 'Modifier', 'Edit')) + '</button>' +
-        '<button type="button" class="btn btn-danger" data-lec-del="' + s.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div></div>';
+        '<button type="button" class="btn btn-danger" data-lec-del="' + s.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div>' +
+        '<div class="row gap mt"><button type="button" class="btn btn-primary" data-lec-dlsubj="' + s.id + '">📦 ' + esc(tr('تحميل المادة كاملة (PDF)', 'Télécharger toute la matière (PDF)', 'Download full subject (PDF)')) + '</button></div></div>';
     }).join('') + '</div>';
   }
   function lecSubjectViewHtml() {
@@ -3899,19 +3900,23 @@
       ((c.tp > 0 || tab === 'tp') ? '<button type="button" class="btn ' + (tab === 'tp' ? 'btn-primary' : 'btn-glass') + '" data-lectab="tp">🔬 ' + esc(tr('الأعمال التطبيقية', 'Travaux pratiques', 'Labs')) + ' (TP) (' + c.tp + ')</button>' : '');
     var q = (lecQuery || '').trim().toLowerCase();
     var items = lecSessions().filter(function (x) {
-      return x.subjectId === subj.id && x.type === tab && (!q || (x.title || '').toLowerCase().indexOf(q) >= 0);
+      return x.subjectId === subj.id && x.type === tab && (!q || lecSessMatches(x, q));
     }).sort(function (a, b) { return a.num - b.num; });
     var list = items.length ? items.map(function (x) {
       return '<div class="card mt"><div class="row gap" style="justify-content:space-between;align-items:start"><h4 style="margin:0">' + esc(x.title) + '</h4><span class="pill">' + esc(lecTypeShort(x.type) + ' ' + lecPad(x.num)) + '</span></div>' +
+        lecOcrSnippet(x, q) +
         '<p class="dim small mt">' + esc(lecDayName(x.dayIdx) + ' • ' + lecFmtDate(x.date) + ' • ' + x.pages.length + ' ' + tr('صفحة', 'pages', 'pages') + (x.ocrText ? ' • OCR ✓' : '')) + (x.notes ? '<br>' + esc(x.notes) : '') + '</p>' +
         '<div class="row gap mt"><button type="button" class="btn btn-glass" data-lec-view="' + x.id + '">👁 ' + esc(tr('المعرض', 'Galerie', 'Gallery')) + '</button>' +
         '<button type="button" class="btn btn-glass" data-lec-ocr="' + x.id + '">' + esc(tr('استخراج النص (OCR)', 'Extraire le texte (OCR)', 'Extract text (OCR)')) + '</button>' +
+        '<button type="button" class="btn btn-glass" data-lec-qcm="' + x.id + '">📝 ' + esc(tr('أسئلة امتحان (QCM)', 'Questions d’examen (QCM)', 'Exam questions (QCM)')) + '</button>' +
+        '<button type="button" class="btn btn-glass" data-lec-dl="' + x.id + '">⬇️ ' + esc(tr('تحميل', 'Télécharger', 'Download')) + '</button>' +
         '<button type="button" class="btn btn-primary" data-lec-ai="' + x.id + '">✨ ' + esc(tr('تلخيص / شرائح بالذكاء الاصطناعي', 'Résumé / diapos par IA', 'Summarize / slides by AI')) + '</button>' +
         '<button type="button" class="btn btn-danger" data-lec-delsess="' + x.id + '" aria-label="🗑">🗑</button></div>' +
         '<div id="lecOut-' + x.id + '"></div></div>';
     }).join('') : '<p class="dim mt">' + esc(tr('لا عناصر في هذا القسم بعد — صوّر أول درس الآن 📷', 'Rien ici pour l’instant — photographie ton premier cours 📷', 'Nothing here yet — photograph your first lesson 📷')) + '</p>';
     return '<div class="card mt"><div class="row gap" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><div class="row gap" style="align-items:center"><button type="button" class="btn btn-glass" id="lecBack">← ' + esc(tr('كل المواد', 'Toutes les matières', 'All subjects')) + '</button><h2 style="margin:0">' + esc(subj.name) + '</h2><span class="pill">' + esc(subj.semester || 'S1') + '</span></div>' +
-      '<button type="button" class="btn btn-primary" id="lecAddInTab">📷 ' + esc(tr('إضافة', 'Ajouter', 'Add')) + ' ' + esc(tab === 'td' ? 'TD' : (tab === 'tp' ? 'TP' : tr('محاضرة', 'cours', 'lecture'))) + '</button></div>' +
+      '<div class="row gap"><button type="button" class="btn btn-primary" id="lecAddInTab">📷 ' + esc(tr('إضافة', 'Ajouter', 'Add')) + ' ' + esc(tab === 'td' ? 'TD' : (tab === 'tp' ? 'TP' : tr('محاضرة', 'cours', 'lecture'))) + '</button>' +
+      '<button type="button" class="btn btn-glass" data-lec-dlsubj="' + subj.id + '">📦 ' + esc(tr('تحميل المادة كاملة (PDF)', 'Télécharger toute la matière (PDF)', 'Download full subject (PDF)')) + '</button></div></div>' +
       '<div class="lec-tabs">' + tabs + '</div>' + list + '</div>';
   }
   function wireLecBody(scope) {
@@ -3974,6 +3979,25 @@
         withLoadingSpinner(b, document.getElementById('lecOut-' + sid), function () { return lecAiSession(sid, document.getElementById('lecOut-' + sid)); }, tr('جاري التوليد بالذكاء الاصطناعي...', 'Génération par IA en cours...', 'Generating with AI...'));
       });
     });
+    $$('[data-lec-qcm]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-qcm');
+        withLoadingSpinner(b, document.getElementById('lecOut-' + sid), function () { return lecQcmSession(sid, document.getElementById('lecOut-' + sid)); }, tr('جاري توليد أسئلة الامتحان...', 'Génération des questions d’examen...', 'Generating exam questions...'));
+      });
+    });
+    $$('[data-lec-dl]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-dl');
+        withLoadingSpinner(b, document.getElementById('lecOut-' + sid), function () { return lecDownloadSession(sid); }, tr('جاري تجهيز التحميل...', 'Préparation du téléchargement...', 'Preparing download...'));
+      });
+    });
+    $$('[data-lec-dlsubj]', scope).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-lec-dlsubj');
+        var cont = b.closest ? b.closest('.card') : null;
+        withLoadingSpinner(b, cont, function () { return lecDownloadSubject(sid); }, tr('جاري تجميع المادة كاملة...', 'Assemblage de la matière complète...', 'Assembling full subject...'));
+      });
+    });
     $$('[data-lec-delsess]', scope).forEach(function (b) {
       b.addEventListener('click', function () {
         var sid = b.getAttribute('data-lec-delsess');
@@ -4034,6 +4058,306 @@
       outEl.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر التحليل', 'Échec de l’analyse', 'Analysis failed')) + '</p>';
     });
   }
+  /* ── Lectures+: full-text OCR search, QCM generator, PDF downloads ───── */
+  var LEC_UNI = 'جامعة جيلالي ليابس — سيدي بلعباس';
+  function lecSessMatches(x, q) {
+    if (!q) return true;
+    var t = (x.title || '') + ' ' + (x.notes || '') + ' ' + (x.ocrText || '');
+    return t.toLowerCase().indexOf(q) >= 0;
+  }
+  function lecOcrSnippet(x, q) {
+    if (!q || !x.ocrText) return '';
+    var hay = x.ocrText.toLowerCase();
+    var idx = hay.indexOf(q);
+    if (idx < 0) return '';
+    var s0 = Math.max(0, idx - 55), e0 = Math.min(x.ocrText.length, idx + q.length + 55);
+    var frag = x.ocrText.slice(s0, e0).replace(/\s+/g, ' ');
+    var m = frag.toLowerCase().indexOf(q);
+    if (m < 0) return '';
+    return '<span class="lec-snippet">🔎 ' + esc((s0 > 0 ? '…' : '') + frag.slice(0, m)) +
+      '<mark>' + esc(frag.slice(m, m + q.length)) + '</mark>' +
+      esc(frag.slice(m + q.length) + (e0 < x.ocrText.length ? '…' : '')) + '</span>';
+  }
+  function lecCleanName(n) {
+    return String(n || 'file').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').trim() || 'file';
+  }
+  function lecFileBase(sess) {
+    var subj = lecSubjectById(sess.subjectId);
+    return lecTypeShort(sess.type) + '_' + lecPad(sess.num) + '_' + lecCleanName(subj ? subj.name : 'lectures');
+  }
+  function lecOfflineQcm(text) {
+    var stop = {};
+    ('هذا هذه ذلك التي الذي على إلى من في ما لا لم لن إن أن كان كانت يكون تكون مع عن بعد قبل عند لدى بين غير كل أي أيضا أكثر كما قد لقد تم يتم هناك حيث حين ثم بل لكن أو أم لو حتى إذا إذ لذا' +
+      ' the this that with from into have has are was were will would can could should than then them they their there these those which while about after before between through during each other more most such only also').split(' ').forEach(function (w) { if (w) stop[w] = 1; });
+    var freq = {};
+    (String(text || '').match(/[\u0600-\u06FFA-Za-z]{5,}/g) || []).forEach(function (w) {
+      var k = w.toLowerCase();
+      if (!stop[k]) freq[k] = (freq[k] || 0) + 1;
+    });
+    var vocab = Object.keys(freq).sort(function (a, b) { return freq[b] - freq[a]; });
+    if (vocab.length < 4) return [];
+    var scored = String(text || '').split(/[\n.!؟?؛;،]+/).map(function (x) { return x.trim(); })
+      .filter(function (x) { return x.length >= 35 && x.length <= 240; })
+      .map(function (sent) {
+        var sc = 0, best = '', bestF = 0;
+        (sent.match(/[\u0600-\u06FFA-Za-z]{5,}/g) || []).forEach(function (w) {
+          var k = w.toLowerCase();
+          if (stop[k]) return;
+          var f = freq[k] || 0;
+          sc += f;
+          if (f > bestF) { bestF = f; best = w; }
+        });
+        return { s: sent, sc: sc, best: best };
+      })
+      .filter(function (x) { return x.best && x.sc > 0; })
+      .sort(function (a, b) { return b.sc - a.sc; });
+    var out = [], usedKw = {};
+    for (var i = 0; i < scored.length && out.length < 5; i++) {
+      var it = scored[i];
+      var kw = it.best.toLowerCase();
+      if (usedKw[kw]) continue;
+      usedKw[kw] = 1;
+      var dists = vocab.filter(function (w) { return w !== kw; }).slice(0, 3);
+      if (dists.length < 3) break;
+      var cloze = it.s.replace(new RegExp(it.best.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '______');
+      var opts = dists.slice();
+      var pos = (kw.length + out.length) % 4;
+      opts.splice(pos, 0, it.best);
+      out.push({
+        q: tr('أكمل الفراغ بالكلمة الصحيحة: ', 'Complète le blanc avec le bon mot : ', 'Fill in the blank with the correct word: ') + cloze,
+        options: opts, correct: pos, explanation: it.s,
+      });
+    }
+    return out;
+  }
+  function lecRenderQcm(outEl, sess, qs) {
+    if (!outEl || !qs.length) return;
+    var scoreId = 'qcm-score-' + sess.id;
+    var html = '<div class="card mt"><h4 style="margin-top:0">📝 ' +
+      esc(tr('أسئلة امتحان (QCM)', 'Questions d’examen (QCM)', 'Exam questions (QCM)')) + ' — ' + esc(sess.title) + '</h4>' +
+      '<p class="dim small"><span id="' + scoreId + '">' + esc(tr('النقاط: 0 / ', 'Score : 0 / ', 'Score: 0 / ')) + qs.length + '</span></p>';
+    qs.forEach(function (q, i) {
+      html += '<div class="qcm-q" data-qcm-q="' + i + '"><p style="margin:0"><strong>' +
+        esc(tr('سؤال', 'Question', 'Question') + ' ' + (i + 1)) + '.</strong> ' + esc(q.q) + '</p>' +
+        '<div class="qcm-opts">' + q.options.map(function (o, j) {
+          return '<button type="button" class="btn btn-glass qcm-opt" data-qcm-opt="' + j + '">' + esc(String(o)) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="row gap mt"><button type="button" class="btn btn-glass" data-qcm-toggle>👁 ' +
+        esc(tr('إظهار / إخفاء الإجابة النموذجية', 'Afficher / masquer la réponse modèle', 'Show / hide model answer')) + '</button></div>' +
+        '<div class="qcm-answer" hidden>' + esc(q.explanation || (tr('الإجابة الصحيحة: ', 'Bonne réponse : ', 'Correct answer: ') + q.options[q.correct])) + '</div></div>';
+    });
+    html += '</div>';
+    outEl.innerHTML = html;
+    var score = 0;
+    outEl.querySelectorAll('[data-qcm-q]').forEach(function (box, i) {
+      var q = qs[i];
+      box.querySelectorAll('[data-qcm-opt]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (box.getAttribute('data-done')) return;
+          box.setAttribute('data-done', '1');
+          var pick = +b.getAttribute('data-qcm-opt');
+          box.querySelectorAll('[data-qcm-opt]').forEach(function (bb, j) {
+            bb.classList.add(j === q.correct ? 'qcm-correct' : 'qcm-wrong');
+            bb.disabled = true;
+          });
+          if (pick === q.correct) {
+            score++;
+            var scEl = document.getElementById(scoreId);
+            if (scEl) scEl.textContent = tr('النقاط: ', 'Score : ', 'Score: ') + score + ' / ' + qs.length;
+          }
+          var ans = box.querySelector('.qcm-answer');
+          if (ans) ans.hidden = false;
+        });
+      });
+      var tg = box.querySelector('[data-qcm-toggle]');
+      if (tg) tg.addEventListener('click', function () {
+        var a = box.querySelector('.qcm-answer');
+        if (a) a.hidden = !a.hidden;
+      });
+    });
+  }
+  function lecQcmSession(sessId, outEl) {
+    var sess = lecSessionById(sessId);
+    if (!sess || !outEl) return Promise.resolve();
+    return lecSessionText(sess).then(function (text) {
+      if (!text || !String(text).trim()) {
+        outEl.innerHTML = '<p class="dim small mt">' + esc(tr('لم يُستخرج نص بعد — اضغط «استخراج النص (OCR)» أولاً لتوليد الأسئلة', 'Aucun texte — extrais d’abord le texte (OCR)', 'No text yet — extract text (OCR) first')) + '</p>';
+        return;
+      }
+      function useOffline() {
+        var qs = lecOfflineQcm(text);
+        if (qs.length) lecRenderQcm(outEl, sess, qs);
+        else outEl.innerHTML = '<p class="dim small mt">' + esc(tr('النص قصير جداً لتوليد أسئلة — أضف صفحات أوضح', 'Texte trop court pour générer des questions', 'Text too short to generate questions')) + '</p>';
+      }
+      if (aiReady()) {
+        var prompt = tr('من نص الدرس التالي أنشئ 5 أسئلة امتحان (QCM) قصيرة مع 4 خيارات لكل سؤال. أعد JSON فقط: [{"q":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}] حيث correct رقم الإجابة الصحيحة و explanation شرح موجز. اكتب بـ' + langName() + ':\n\n',
+          'À partir du texte suivant, crée 5 questions d’examen (QCM) courtes avec 4 options chacune. Réponds en JSON uniquement : [{"q":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]. Réponds en ' + langName() + ' :\n\n',
+          'From the following lesson text, create 5 short exam (MCQ) questions with 4 options each. Reply with JSON only: [{"q":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]. Write in ' + langName() + ':\n\n') + String(text).slice(0, 12000);
+        return window.RafiqAI.chat(prompt).then(function (txt) {
+          var arr = extractJsonArray(txt);
+          var valid = (arr || []).filter(function (q) {
+            return q && q.q && Array.isArray(q.options) && q.options.length >= 2 && typeof q.correct === 'number' && q.correct >= 0 && q.correct < q.options.length;
+          });
+          if (valid.length) lecRenderQcm(outEl, sess, valid.slice(0, 5));
+          else useOffline();
+        }).catch(function () { useOffline(); });
+      }
+      useOffline();
+    }).catch(function () {
+      outEl.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر توليد الأسئلة', 'Échec de la génération des questions', 'Question generation failed')) + '</p>';
+    });
+  }
+  function lecPdf() {
+    try {
+      if (window.jspdf && window.jspdf.jsPDF) return new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    } catch (e) {}
+    return null;
+  }
+  function lecPdfWrap(text, width) {
+    var out = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach(function (line) {
+      var l = String(line);
+      if (!l.trim()) { out.push(''); return; }
+      while (l.length > width) { out.push(l.slice(0, width)); l = l.slice(width); }
+      if (l) out.push(l);
+    });
+    return out;
+  }
+  function lecPdfTextPage(doc, title, lines, first) {
+    if (!first) doc.addPage();
+    try { doc.setFontSize(16); } catch (e) {}
+    doc.text(String(title || ''), 12, 18);
+    try { doc.setFontSize(11); } catch (e) {}
+    var body = [];
+    (lines || []).forEach(function (l) { body = body.concat(lecPdfWrap(l, 92)); });
+    if (body.length) doc.text(body, 12, 30);
+  }
+  function lecPdfAddImage(doc, dataUri, w, h, first) {
+    if (!first) doc.addPage();
+    var M = 12, cw = 210 - 2 * M, ch = 297 - 2 * M;
+    var iw0 = w || 800, ih0 = h || 600;
+    var sc = Math.min(cw / iw0, ch / ih0);
+    var iw = iw0 * sc, ih = ih0 * sc;
+    var x = M + (cw - iw) / 2, y = M + (ch - ih) / 2;
+    var fmt = /^data:image\/png/i.test(dataUri || '') ? 'PNG' : 'JPEG';
+    doc.addImage(dataUri, fmt, x, y, iw, ih);
+  }
+  function lecAddSessPages(doc, sess, first) {
+    var used = first;
+    var chain = Promise.resolve();
+    (sess.pages || []).forEach(function (pg) {
+      chain = chain.then(function () {
+        return idbGetPage(pg.id).then(function (rec) {
+          var dataUri = (rec && rec.dataUri) || pg.dataUri || '';
+          if (pg.kind === 'image' && dataUri) {
+            lecPdfAddImage(doc, dataUri, pg.w, pg.h, !used);
+            used = true;
+            return null;
+          }
+          if (rec && rec.blob && /^text\//i.test(pg.mime || '') && rec.blob.text) {
+            return rec.blob.text().then(function (t) {
+              lecPdfTextPage(doc, pg.name || sess.title, [t], !used);
+              used = true;
+            }).catch(function () { return null; });
+          }
+          lecPdfTextPage(doc, pg.name || 'page', [tr('ملف مرفق: ', 'Pièce jointe : ', 'Attached file: ') + (pg.name || '') + ' (' + Math.max(1, Math.round((pg.size || 0) / 1024)) + ' KB)'], !used);
+          used = true;
+          return null;
+        }).catch(function () { return null; });
+      });
+    });
+    return chain.then(function () { return used; });
+  }
+  function lecPdfSave(doc, name) {
+    var blob = null;
+    try { blob = doc.output('blob'); } catch (e) { blob = null; }
+    if (blob) download(name, blob);
+    else { try { doc.save(name); } catch (e) {} }
+  }
+  function lecDownloadSession(sessId) {
+    var sess = lecSessionById(sessId);
+    if (!sess) return Promise.resolve(false);
+    var subj = lecSubjectById(sess.subjectId);
+    var base = lecFileBase(sess);
+    if (sess.pages.length === 1 && sess.pages[0].kind === 'file') {
+      var pg = sess.pages[0];
+      var ext = (pg.name && pg.name.lastIndexOf('.') > 0) ? pg.name.slice(pg.name.lastIndexOf('.')) : '';
+      return idbGetPage(pg.id).then(function (rec) {
+        if (rec && rec.blob) { download(base + ext, rec.blob); return true; }
+        if (pg.dataUri) {
+          var a = document.createElement('a');
+          a.href = pg.dataUri; a.download = base + ext;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { a.remove(); }, 300);
+          return true;
+        }
+        toast(tr('تعذّر تحميل الملف الأصلي', 'Téléchargement du fichier impossible', 'Could not download original file'), 'err');
+        return false;
+      });
+    }
+    var doc = lecPdf();
+    if (!doc) {
+      toast(tr('مكتبة PDF (jsPDF) غير متاحة حالياً', 'Bibliothèque PDF (jsPDF) indisponible', 'PDF library (jsPDF) unavailable'), 'err');
+      return Promise.resolve(false);
+    }
+    var head = [LEC_UNI, tr('المادة: ', 'Matière : ', 'Subject: ') + (subj ? subj.name : ''), lecTypeLabel(sess.type) + ' ' + lecPad(sess.num) + ' — ' + sess.title,
+      lecFmtDate(sess.date) + ' • ' + (sess.semester || (subj && subj.semester) || 'S1')];
+    if (sess.notes) head.push(sess.notes);
+    lecPdfTextPage(doc, sess.title, head, true);
+    return lecAddSessPages(doc, sess, false).then(function () {
+      if (sess.ocrText) lecPdfTextPage(doc, tr('النص المستخرج (OCR)', 'Texte extrait (OCR)', 'Extracted text (OCR)'), [sess.ocrText], false);
+      lecPdfSave(doc, base + '.pdf');
+      toast(tr('تم تحميل المحاضرة ✓', 'Séance téléchargée ✓', 'Lecture downloaded ✓'), 'ok');
+      return true;
+    });
+  }
+  function lecDownloadSubject(subjectId) {
+    var subj = lecSubjectById(subjectId);
+    if (!subj) return Promise.resolve(false);
+    var doc = lecPdf();
+    if (!doc) {
+      toast(tr('مكتبة PDF (jsPDF) غير متاحة حالياً', 'Bibliothèque PDF (jsPDF) indisponible', 'PDF library (jsPDF) unavailable'), 'err');
+      return Promise.resolve(false);
+    }
+    var all = lecSessions().filter(function (x) { return x.subjectId === subjectId; });
+    function byType(t) { return all.filter(function (x) { return x.type === t; }).sort(function (a, b) { return a.num - b.num; }); }
+    var cours = byType('cours'), td = byType('td'), tp = byType('tp');
+    lecPdfTextPage(doc, subj.name, [LEC_UNI, '',
+      tr('الفصل الدراسي: ', 'Semestre : ', 'Semester: ') + (subj.semester || 'S1'),
+      tr('أُنشئ الكتاب: ', 'Livre généré le : ', 'Book generated: ') + lecFmtDate(lecTodayIso()), '',
+      tr('عدد المحاضرات: ', 'Cours : ', 'Lectures: ') + cours.length,
+      'TD: ' + td.length + (tp.length ? ' • TP: ' + tp.length : '')], true);
+    var toc = [tr('القسم الأول: المحاضرات (Cours)', 'Partie 1 : Cours', 'Part One: Lectures (Cours)')];
+    cours.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+    toc.push('', tr('القسم الثاني: الأعمال الموجهة (TD)', 'Partie 2 : Travaux dirigés (TD)', 'Part Two: Tutorials (TD)'));
+    td.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+    if (tp.length) {
+      toc.push('', tr('القسم الثالث: الأعمال التطبيقية (TP)', 'Partie 3 : Travaux pratiques (TP)', 'Part Three: Labs (TP)'));
+      tp.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+    }
+    for (var i = 0; i < toc.length; i += 26) {
+      lecPdfTextPage(doc, tr('فهرس المحتويات', 'Sommaire', 'Table of contents'), toc.slice(i, i + 26), false);
+    }
+    var chain = Promise.resolve();
+    function addSection(list, label) {
+      list.forEach(function (x) {
+        chain = chain.then(function () {
+          lecPdfTextPage(doc, label + ' ' + lecPad(x.num) + ' — ' + x.title,
+            [LEC_UNI + ' • ' + subj.name + ' • ' + lecFmtDate(x.date) + (x.notes ? '\n' + x.notes : '')], false);
+          return lecAddSessPages(doc, x, false);
+        });
+      });
+    }
+    addSection(cours, 'Cours');
+    addSection(td, 'TD');
+    if (tp.length) addSection(tp, 'TP');
+    return chain.then(function () {
+      lecPdfSave(doc, lecCleanName(subj.name) + '_كاملة.pdf');
+      toast(tr('تم تحميل المادة كاملة ✓', 'Matière complète téléchargée ✓', 'Full subject downloaded ✓'), 'ok');
+      return true;
+    });
+  }
+
   function openLectureGallery(sessId) {
     var sess = lecSessionById(sessId);
     if (!sess) return;
@@ -4071,7 +4395,8 @@
         var cnt = document.getElementById('galCount');
         if (!stage || !pg) return;
         if (pg.kind === 'image' && urls[idx]) {
-          stage.innerHTML = '<img class="gal-img" src="' + urls[idx] + '" alt="">';
+          stage.innerHTML = '<img class="gal-img" src="' + urls[idx] + '" alt="">' +
+            '<p class="mt" style="text-align:center"><a class="btn btn-glass" href="' + urls[idx] + '" download="' + esc(pg.name || 'page.jpg') + '">⬇️ ' + esc(tr('تحميل الصورة الأصلية', 'Télécharger l’image originale', 'Download original image')) + '</a></p>';
         } else {
           stage.innerHTML = '<div class="card"><p style="margin:0">📎 ' + esc(pg.name) + ' <span class="dim small">(' + Math.max(1, Math.round((pg.size || 0) / 1024)) + ' KB)</span></p>' +
             (urls[idx] ? '<p class="mt"><a class="btn btn-glass" href="' + urls[idx] + '" download="' + esc(pg.name) + '">' + esc(tr('تنزيل الملف', 'Télécharger le fichier', 'Download file')) + '</a></p>' : '') + '</div>';
@@ -4395,6 +4720,10 @@
       luPending = [];
       renderLectures();
       toast(tr('حُفظ الدرس بنجاح ✓', 'Séance enregistrée ✓', 'Session saved ✓'), 'ok');
+      // background OCR: index extracted text now so full-text search finds it later
+      if (sess.pages && sess.pages.length) {
+        lecSessionText(sess).then(function () { try { refreshLecBody(); } catch (e) {} }).catch(function () {});
+      }
     });
   }
 
