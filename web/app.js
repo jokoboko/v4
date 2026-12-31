@@ -4207,155 +4207,295 @@
       outEl.innerHTML = '<p class="dim small mt">' + esc(tr('تعذّر توليد الأسئلة', 'Échec de la génération des questions', 'Question generation failed')) + '</p>';
     });
   }
-  function lecPdf() {
-    try {
-      if (window.jspdf && window.jspdf.jsPDF) return new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    } catch (e) {}
-    return null;
-  }
-  function lecPdfWrap(text, width) {
-    var out = [];
-    String(text == null ? '' : text).split(/\r?\n/).forEach(function (line) {
-      var l = String(line);
-      if (!l.trim()) { out.push(''); return; }
-      while (l.length > width) { out.push(l.slice(0, width)); l = l.slice(width); }
-      if (l) out.push(l);
+  /* ── PDF downloads: bulletproof jsPDF loader + media normalization ────── */
+  var JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+  function ensureJsPDF() {
+    function ready() {
+      try {
+        if (window.jspdf && window.jspdf.jsPDF) return window.jspdf.jsPDF;
+        if (window.jsPDF) return window.jsPDF;
+      } catch (e) {}
+      return null;
+    }
+    var k = ready();
+    if (k) return Promise.resolve(k);
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish() { if (!done) { done = true; resolve(ready()); } }
+      var sc = document.createElement('script');
+      sc.src = JSPDF_URL;
+      sc.onload = finish;
+      sc.onerror = finish;
+      (document.head || document.documentElement).appendChild(sc);
+      setTimeout(finish, 12000);
     });
-    return out;
   }
-  function lecPdfTextPage(doc, title, lines, first) {
-    if (!first) doc.addPage();
-    try { doc.setFontSize(16); } catch (e) {}
-    doc.text(String(title || ''), 12, 18);
-    try { doc.setFontSize(11); } catch (e) {}
-    var body = [];
-    (lines || []).forEach(function (l) { body = body.concat(lecPdfWrap(l, 92)); });
-    if (body.length) doc.text(body, 12, 30);
+  function lecDataUriToBlob(dataUri) {
+    var parts = String(dataUri || '').split(',');
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || 'application/octet-stream';
+    var bin = atob(parts[1] || '');
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
   }
-  function lecPdfAddImage(doc, dataUri, w, h, first) {
-    if (!first) doc.addPage();
-    var M = 12, cw = 210 - 2 * M, ch = 297 - 2 * M;
-    var iw0 = w || 800, ih0 = h || 600;
-    var sc = Math.min(cw / iw0, ch / ih0);
-    var iw = iw0 * sc, ih = ih0 * sc;
-    var x = M + (cw - iw) / 2, y = M + (ch - ih) / 2;
-    var fmt = /^data:image\/png/i.test(dataUri || '') ? 'PNG' : 'JPEG';
-    doc.addImage(dataUri, fmt, x, y, iw, ih);
+  function lecLoadImageEl(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('IMAGE_LOAD_FAILED')); };
+      img.src = src;
+    });
   }
-  function lecAddSessPages(doc, sess, first) {
-    var used = first;
+  /* Normalize ANY stored page (Blob / File / DataURL, image or document) into
+     a clean descriptor: {type:'file', blob, filename, mimeType} for documents,
+     or {type:'image', dataUri (clean JPEG), width, height} for images.
+     Raw Blob/WebP is NEVER handed to jsPDF.addImage(). */
+  function normalizeMediaItem(item) {
+    item = item || {};
+    var kind = item.kind || '';
+    var mime = item.mime || '';
+    var name = item.name || 'file';
+    var isImage = kind === 'image' || /^image\//i.test(mime) || /^data:image\//i.test(item.dataUri || '');
+    if (!isImage) {
+      return Promise.resolve(item.blob || null).then(function (blob) {
+        if (blob) return { type: 'file', blob: blob, filename: name, mimeType: mime || blob.type || 'application/octet-stream' };
+        if (item.dataUri) return { type: 'file', blob: lecDataUriToBlob(item.dataUri), filename: name, mimeType: mime || 'application/octet-stream' };
+        throw new Error('FILE_DATA_MISSING: ' + name);
+      });
+    }
+    var srcPromise;
+    if (item.dataUri) srcPromise = Promise.resolve(item.dataUri);
+    else if (item.blob) {
+      try { srcPromise = Promise.resolve(URL.createObjectURL(item.blob)); }
+      catch (e) { srcPromise = Promise.reject(e); }
+    } else return Promise.reject(new Error('IMAGE_DATA_MISSING: ' + name));
+    return srcPromise.then(function (src) {
+      var isObj = /^blob:/i.test(src);
+      return lecLoadImageEl(src).then(function (img) {
+        if (isObj) { try { URL.revokeObjectURL(src); } catch (e) {} }
+        var iw = img.naturalWidth || img.width || item.w || 800;
+        var ih = img.naturalHeight || img.height || item.h || 600;
+        var maxDim = 1600;
+        var sc2 = Math.min(1, maxDim / Math.max(iw, ih));
+        var w = Math.max(1, Math.round(iw * sc2)), h = Math.max(1, Math.round(ih * sc2));
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        var ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        return { type: 'image', dataUri: cv.toDataURL('image/jpeg', 0.88), width: w, height: h };
+      }).catch(function (err) {
+        if (isObj) { try { URL.revokeObjectURL(src); } catch (e) {} }
+        if (item.dataUri) return { type: 'image', dataUri: item.dataUri, width: item.w || 800, height: item.h || 600 };
+        throw err;
+      });
+    });
+  }
+  /* Crisp high-DPI Arabic header banner (canvas, RTL) — jsPDF cannot shape
+     Arabic text itself, so headers/dividers are rendered as images. */
+  function lecBannerImage(lines) {
+    var cv = document.createElement('canvas');
+    cv.width = 1240; cv.height = 220;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1240, 220);
+    ctx.fillStyle = '#1e3a5f'; ctx.fillRect(0, 0, 1240, 10); ctx.fillRect(0, 210, 1240, 10);
+    try { ctx.direction = 'rtl'; } catch (e) {}
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111827';
+    var sizes = [44, 34, 30, 30, 26];
+    var ls = lines && lines.length ? lines : [''];
+    var step = 220 / ls.length;
+    ls.forEach(function (line, i) {
+      ctx.font = 'bold ' + sizes[Math.min(i, sizes.length - 1)] + 'px Cairo, Tahoma, Arial, sans-serif';
+      ctx.fillText(String(line || ''), 620, step * i + step / 2);
+    });
+    return cv.toDataURL('image/jpeg', 0.92);
+  }
+  function lecTextPageImages(title, text) {
+    var rawLines = [];
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      var l = String(line);
+      if (!l.trim()) { rawLines.push(''); return; }
+      while (l.length > 84) { rawLines.push(l.slice(0, 84)); l = l.slice(84); }
+      if (l) rawLines.push(l);
+    });
+    var pages = [], per = 42;
+    for (var i = 0; i < rawLines.length; i += per) pages.push(rawLines.slice(i, i + per));
+    if (!pages.length) pages.push([]);
+    return pages.map(function (ls) {
+      var cv = document.createElement('canvas');
+      cv.width = 1240; cv.height = 150 + ls.length * 38;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = '#1e3a5f'; ctx.fillRect(0, 0, 1240, 10);
+      try { ctx.direction = 'rtl'; } catch (e) {}
+      ctx.fillStyle = '#1e3a5f';
+      ctx.font = 'bold 40px Cairo, Tahoma, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(title || ''), 620, 64);
+      ctx.fillStyle = '#111827';
+      ctx.font = '30px Cairo, Tahoma, Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ls.forEach(function (l, j) { ctx.fillText(l, 1180, 132 + j * 38); });
+      return { dataUri: cv.toDataURL('image/jpeg', 0.9), width: 1240, height: cv.height };
+    });
+  }
+  function lecPdfPlacer(doc) {
+    var M = 15, W = 210, H = 297, CW = W - 2 * M, CH = H - 2 * M;
+    var y = M, started = false;
+    return {
+      place: function (dataUri, iw, ih) {
+        iw = iw || 800; ih = ih || 600;
+        var w = CW, h = CW * ih / iw;
+        if (h > CH) { h = CH; w = CH * iw / ih; }
+        if (started && y + h > H - M) { doc.addPage(); y = M; }
+        started = true;
+        doc.addImage(dataUri, 'JPEG', M + (CW - w) / 2, y, w, h);
+        y += h + 4;
+      },
+      banner: function (lines) {
+        var h = CW * 220 / 1240;
+        if (started && y + h > H - M) { doc.addPage(); y = M; }
+        started = true;
+        doc.addImage(lecBannerImage(lines), 'JPEG', M, y, CW, h);
+        y += h + 6;
+      },
+    };
+  }
+  function lecMergedPageItem(pg, rec) {
+    var item = { kind: pg.kind || (rec && rec.kind) || '', name: pg.name || (rec && rec.name) || 'file',
+      mime: pg.mime || (rec && rec.mime) || '', w: pg.w || 0, h: pg.h || 0, dataUri: pg.dataUri || '', blob: null };
+    if (rec) {
+      if (rec.blob !== undefined) item.blob = rec.blob;
+      if (rec.dataUri) item.dataUri = rec.dataUri;
+    }
+    return item;
+  }
+  function lecAddSessionToPdf(doc, placer, sess) {
     var chain = Promise.resolve();
+    var hasImage = false;
     (sess.pages || []).forEach(function (pg) {
       chain = chain.then(function () {
         return idbGetPage(pg.id).then(function (rec) {
-          var dataUri = (rec && rec.dataUri) || pg.dataUri || '';
-          if (pg.kind === 'image' && dataUri) {
-            lecPdfAddImage(doc, dataUri, pg.w, pg.h, !used);
-            used = true;
-            return null;
+          return normalizeMediaItem(lecMergedPageItem(pg, rec));
+        }).then(function (n) {
+          if (n.type === 'image') {
+            hasImage = true;
+            placer.place(n.dataUri, n.width, n.height);
+          } else {
+            placer.banner([n.filename || pg.name || '']);
           }
-          if (rec && rec.blob && /^text\//i.test(pg.mime || '') && rec.blob.text) {
-            return rec.blob.text().then(function (t) {
-              lecPdfTextPage(doc, pg.name || sess.title, [t], !used);
-              used = true;
-            }).catch(function () { return null; });
-          }
-          lecPdfTextPage(doc, pg.name || 'page', [tr('ملف مرفق: ', 'Pièce jointe : ', 'Attached file: ') + (pg.name || '') + ' (' + Math.max(1, Math.round((pg.size || 0) / 1024)) + ' KB)'], !used);
-          used = true;
-          return null;
-        }).catch(function () { return null; });
+        }).catch(function (err) {
+          placer.banner([(pg.name || 'page') + ' — ' + (err && err.message ? err.message : String(err))]);
+        });
       });
     });
-    return chain.then(function () { return used; });
+    return chain.then(function () {
+      if (!hasImage && sess.ocrText) {
+        lecTextPageImages(sess.title, sess.ocrText).forEach(function (tp) { placer.place(tp.dataUri, tp.width, tp.height); });
+      }
+    });
   }
-  function lecPdfSave(doc, name) {
-    var blob = null;
-    try { blob = doc.output('blob'); } catch (e) { blob = null; }
-    if (blob) download(name, blob);
-    else { try { doc.save(name); } catch (e) {} }
+  function buildLecturePdf(sess) {
+    return ensureJsPDF().then(function (K) {
+      if (!K) throw new Error('JSPDF_UNAVAILABLE');
+      var subj = lecSubjectById(sess.subjectId);
+      var doc = new K({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      var placer = lecPdfPlacer(doc);
+      placer.banner([LEC_UNI,
+        tr('المادة: ', 'Matière : ', 'Subject: ') + (subj ? subj.name : ''),
+        lecTypeLabel(sess.type) + ' — ' + sess.title,
+        lecTypeShort(sess.type) + ' ' + lecPad(sess.num) + ' • ' + lecFmtDate(sess.date) + ' • ' + (sess.semester || (subj && subj.semester) || 'S1')]);
+      if (sess.notes) placer.banner([sess.notes]);
+      return lecAddSessionToPdf(doc, placer, sess).then(function () { return doc.output('blob'); });
+    });
+  }
+  function buildSubjectPdf(subjectId) {
+    return ensureJsPDF().then(function (K) {
+      if (!K) throw new Error('JSPDF_UNAVAILABLE');
+      var subj = lecSubjectById(subjectId);
+      if (!subj) throw new Error('SUBJECT_NOT_FOUND');
+      var doc = new K({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      var placer = lecPdfPlacer(doc);
+      var all = lecSessions().filter(function (x) { return x.subjectId === subjectId; });
+      function byType(t) { return all.filter(function (x) { return x.type === t; }).sort(function (a, b) { return a.num - b.num; }); }
+      var cours = byType('cours'), td = byType('td'), tp = byType('tp');
+      placer.banner([LEC_UNI, subj.name,
+        tr('الفصل الدراسي: ', 'Semestre : ', 'Semester: ') + (subj.semester || 'S1'),
+        tr('كتاب المادة الكامل', 'Livre complet de la matière', 'Full subject book')]);
+      var toc = [tr('القسم الأول: المحاضرات (Cours)', 'Partie 1 : Cours', 'Part One: Lectures (Cours)')];
+      cours.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+      toc.push('', tr('القسم الثاني: الأعمال الموجهة (TD)', 'Partie 2 : Travaux dirigés (TD)', 'Part Two: Tutorials (TD)'));
+      td.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+      if (tp.length) {
+        toc.push('', tr('القسم الثالث: الأعمال التطبيقية (TP)', 'Partie 3 : Travaux pratiques (TP)', 'Part Three: Labs (TP)'));
+        tp.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
+      }
+      lecTextPageImages(tr('فهرس المحتويات', 'Sommaire', 'Table of contents'), toc.join('\n')).forEach(function (tp2) {
+        placer.place(tp2.dataUri, tp2.width, tp2.height);
+      });
+      var chain = Promise.resolve();
+      function section(list) {
+        list.forEach(function (x) {
+          chain = chain.then(function () {
+            placer.banner([lecTypeLabel(x.type) + ' ' + lecPad(x.num) + ' — ' + x.title,
+              subj.name + ' • ' + lecFmtDate(x.date) + (x.notes ? ' • ' + x.notes : '')]);
+            return lecAddSessionToPdf(doc, placer, x);
+          });
+        });
+      }
+      section(cours);
+      section(td);
+      if (tp.length) section(tp);
+      return chain.then(function () { return doc.output('blob'); });
+    });
+  }
+  function lecSavePdfBlob(blob, name) {
+    if (!blob) throw new Error('EMPTY_PDF_BLOB');
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} a.remove(); }, 600);
+  }
+  function lecDownloadFail(err) {
+    console.error(err);
+    toast(tr('تعذّر التحميل: ', 'Téléchargement impossible : ', 'Download failed: ') + (err && err.message ? err.message : String(err)), 'err');
+    return false;
   }
   function lecDownloadSession(sessId) {
     var sess = lecSessionById(sessId);
     if (!sess) return Promise.resolve(false);
-    var subj = lecSubjectById(sess.subjectId);
     var base = lecFileBase(sess);
-    if (sess.pages.length === 1 && sess.pages[0].kind === 'file') {
+    if (sess.pages.length === 1) {
       var pg = sess.pages[0];
-      var ext = (pg.name && pg.name.lastIndexOf('.') > 0) ? pg.name.slice(pg.name.lastIndexOf('.')) : '';
-      return idbGetPage(pg.id).then(function (rec) {
-        if (rec && rec.blob) { download(base + ext, rec.blob); return true; }
-        if (pg.dataUri) {
-          var a = document.createElement('a');
-          a.href = pg.dataUri; a.download = base + ext;
-          document.body.appendChild(a); a.click();
-          setTimeout(function () { a.remove(); }, 300);
+      var isDoc = !(pg.kind === 'image' || /^image\//i.test(pg.mime || ''));
+      if (isDoc) {
+        return idbGetPage(pg.id).then(function (rec) {
+          return normalizeMediaItem(lecMergedPageItem(pg, rec));
+        }).then(function (n) {
+          if (n.type !== 'file') throw new Error('EXPECTED_FILE: ' + (pg.name || ''));
+          var fn = n.filename || pg.name || 'file';
+          var ext = fn.lastIndexOf('.') > 0 ? fn.slice(fn.lastIndexOf('.')) : '';
+          download(base + ext, n.blob);
+          toast(tr('تم تحميل الملف ✓', 'Fichier téléchargé ✓', 'File downloaded ✓'), 'ok');
           return true;
-        }
-        toast(tr('تعذّر تحميل الملف الأصلي', 'Téléchargement du fichier impossible', 'Could not download original file'), 'err');
-        return false;
-      });
+        }).catch(lecDownloadFail);
+      }
     }
-    var doc = lecPdf();
-    if (!doc) {
-      toast(tr('مكتبة PDF (jsPDF) غير متاحة حالياً', 'Bibliothèque PDF (jsPDF) indisponible', 'PDF library (jsPDF) unavailable'), 'err');
-      return Promise.resolve(false);
-    }
-    var head = [LEC_UNI, tr('المادة: ', 'Matière : ', 'Subject: ') + (subj ? subj.name : ''), lecTypeLabel(sess.type) + ' ' + lecPad(sess.num) + ' — ' + sess.title,
-      lecFmtDate(sess.date) + ' • ' + (sess.semester || (subj && subj.semester) || 'S1')];
-    if (sess.notes) head.push(sess.notes);
-    lecPdfTextPage(doc, sess.title, head, true);
-    return lecAddSessPages(doc, sess, false).then(function () {
-      if (sess.ocrText) lecPdfTextPage(doc, tr('النص المستخرج (OCR)', 'Texte extrait (OCR)', 'Extracted text (OCR)'), [sess.ocrText], false);
-      lecPdfSave(doc, base + '.pdf');
+    return buildLecturePdf(sess).then(function (blob) {
+      lecSavePdfBlob(blob, base + '.pdf');
       toast(tr('تم تحميل المحاضرة ✓', 'Séance téléchargée ✓', 'Lecture downloaded ✓'), 'ok');
       return true;
-    });
+    }).catch(lecDownloadFail);
   }
   function lecDownloadSubject(subjectId) {
     var subj = lecSubjectById(subjectId);
     if (!subj) return Promise.resolve(false);
-    var doc = lecPdf();
-    if (!doc) {
-      toast(tr('مكتبة PDF (jsPDF) غير متاحة حالياً', 'Bibliothèque PDF (jsPDF) indisponible', 'PDF library (jsPDF) unavailable'), 'err');
-      return Promise.resolve(false);
-    }
-    var all = lecSessions().filter(function (x) { return x.subjectId === subjectId; });
-    function byType(t) { return all.filter(function (x) { return x.type === t; }).sort(function (a, b) { return a.num - b.num; }); }
-    var cours = byType('cours'), td = byType('td'), tp = byType('tp');
-    lecPdfTextPage(doc, subj.name, [LEC_UNI, '',
-      tr('الفصل الدراسي: ', 'Semestre : ', 'Semester: ') + (subj.semester || 'S1'),
-      tr('أُنشئ الكتاب: ', 'Livre généré le : ', 'Book generated: ') + lecFmtDate(lecTodayIso()), '',
-      tr('عدد المحاضرات: ', 'Cours : ', 'Lectures: ') + cours.length,
-      'TD: ' + td.length + (tp.length ? ' • TP: ' + tp.length : '')], true);
-    var toc = [tr('القسم الأول: المحاضرات (Cours)', 'Partie 1 : Cours', 'Part One: Lectures (Cours)')];
-    cours.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
-    toc.push('', tr('القسم الثاني: الأعمال الموجهة (TD)', 'Partie 2 : Travaux dirigés (TD)', 'Part Two: Tutorials (TD)'));
-    td.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
-    if (tp.length) {
-      toc.push('', tr('القسم الثالث: الأعمال التطبيقية (TP)', 'Partie 3 : Travaux pratiques (TP)', 'Part Three: Labs (TP)'));
-      tp.forEach(function (x) { toc.push(lecPad(x.num) + ' — ' + x.title); });
-    }
-    for (var i = 0; i < toc.length; i += 26) {
-      lecPdfTextPage(doc, tr('فهرس المحتويات', 'Sommaire', 'Table of contents'), toc.slice(i, i + 26), false);
-    }
-    var chain = Promise.resolve();
-    function addSection(list, label) {
-      list.forEach(function (x) {
-        chain = chain.then(function () {
-          lecPdfTextPage(doc, label + ' ' + lecPad(x.num) + ' — ' + x.title,
-            [LEC_UNI + ' • ' + subj.name + ' • ' + lecFmtDate(x.date) + (x.notes ? '\n' + x.notes : '')], false);
-          return lecAddSessPages(doc, x, false);
-        });
-      });
-    }
-    addSection(cours, 'Cours');
-    addSection(td, 'TD');
-    if (tp.length) addSection(tp, 'TP');
-    return chain.then(function () {
-      lecPdfSave(doc, lecCleanName(subj.name) + '_كاملة.pdf');
+    return buildSubjectPdf(subjectId).then(function (blob) {
+      lecSavePdfBlob(blob, lecCleanName(subj.name) + '_كاملة.pdf');
       toast(tr('تم تحميل المادة كاملة ✓', 'Matière complète téléchargée ✓', 'Full subject downloaded ✓'), 'ok');
       return true;
-    });
+    }).catch(lecDownloadFail);
   }
 
   function openLectureGallery(sessId) {
