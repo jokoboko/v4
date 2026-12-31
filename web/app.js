@@ -61,7 +61,7 @@
   /* ── i18n for static chrome ────────────────────────────────────────────── */
   var I18N = {
     appTitle: { ar: 'رفيق الطالب', fr: 'Rafiq Al-Talib', en: 'Rafiq Al-Talib' },
-    appSub: { ar: 'SBA • رفيقك الجامعي الذكي', fr: 'SBA • Ton compagnon universitaire', en: 'SBA • Your smart university companion' },
+    appSub: { ar: 'جامعة جيلالي ليابس — سيدي بلعباس • UDL-SBA', fr: 'Université Djillali Liabès — Sidi Bel Abbès • UDL-SBA', en: 'Djillali Liabes University — Sidi Bel Abbès • UDL-SBA' },
     navHome: { ar: 'الرئيسية', fr: 'Accueil', en: 'Home' },
     navInventor: { ar: 'المخترع', fr: 'Inventeur', en: 'Inventor' },
     navAcademia: { ar: 'الأكاديميا', fr: 'Université', en: 'Academia' },
@@ -129,7 +129,7 @@
   }
   function defaultState() {
     return {
-      profile: { name: '', university: 'جامعة محمد لمين دباغين — سطيف 2', faculty: '', specialty: '', level: '', wilaya: 'سطيف' },
+      profile: { name: '', university: 'جامعة جيلالي ليابس — سيدي بلعباس', faculty: '', specialty: '', level: '', wilaya: 'سيدي بلعباس' },
       modules: { s1: blankModules(), s2: blankModules() },
       decks: [],
       activeDeckId: null,
@@ -293,7 +293,8 @@
       (certChip ? '<p style="margin-top:8px">' + certChip + '</p>' : '') + '</div>' +
       '<h3 style="margin:4px 2px 12px">' + esc(tr('الوصول السريع', 'Accès rapide', 'Quick access')) + '</h3>' +
       quickHtml +
-      '<div class="card" id="gpaCard"></div>';
+      '<div class="card" id="gpaCard"></div>' +
+      '<footer class="app-footer dim small">' + esc(tr('جامعة جيلالي ليابس — سيدي بلعباس (UDL-SBA) • رفيق الطالب الأكاديمي', 'Université Djillali Liabès — Sidi Bel Abbès (UDL-SBA) • Rafiq Al-Talib', 'Djillali Liabes University — Sidi Bel Abbès (UDL-SBA) • Rafiq Al-Talib')) + '</footer>';
     $$('[data-go]', root).forEach(function (b) {
       b.addEventListener('click', function () { location.hash = '#' + b.getAttribute('data-go'); });
     });
@@ -762,7 +763,7 @@
       '<p>' + esc(tr('سبع أدوات عملية: توليد أوفلاين جاهز دائماً، وذكاء اصطناعي عند توفر مفتاحك الشخصي.', 'Sept outils : modèles hors-ligne toujours prêts, IA si tu as ta clé.', 'Seven tools: always-ready offline templates, plus AI when your key is set.')) + '</p></div>' +
       '<div class="card"><h3>' + esc(tr('قراءة صورة (سبورة/مخطط)', 'Lire une photo (tableau/schéma)', 'Read a photo (whiteboard/diagram)')) + '</h3>' +
       '<button type="button" class="btn btn-glass" id="invPhotoBtn">📷 ' + esc(tr('تصوير / رفع صورة محاضرة أو مخطط', 'Photo du cours / schéma', 'Photo of lecture / diagram')) + '</button>' +
-      '<input type="file" id="invPhoto" accept="image/*" capture="environment" hidden></div>' +
+      '<input type="file" id="invPhoto" accept="image/*" capture="environment" hidden><div id="invPhotoPrev"></div></div>' +
       TOOLS.map(toolCardHtml).join('');
 
     var invPhotoBtn = $('#invPhotoBtn'), invPhotoIn = $('#invPhoto');
@@ -771,6 +772,11 @@
       var f = invPhotoIn.files && invPhotoIn.files[0];
       invPhotoIn.value = '';
       if (!f) return;
+      compressImageFileMeta(f, 1280, 0.82).then(function (meta) {
+        showUploadPreview($('#invPhotoPrev'), meta, meta.dataUri,
+          function () { invPhotoIn.click(); },
+          function () { invPhotoIn.value = ''; });
+      }).catch(function () {});
       toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
       photoTextFromFile(f).then(function (txt) {
         if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
@@ -937,6 +943,7 @@
       '<button type="button" class="btn btn-glass" id="acPhotoBtn">📷 ' + esc(tr('تصوير / رفع صورة محاضرة أو مخطط', 'Photo du cours / schéma', 'Photo of lecture / diagram')) + '</button>' +
       '<input type="file" id="acPhoto" accept="image/*" capture="environment" hidden>' +
       '</div>' +
+      '<div id="acPhotoPrev"></div>' +
       '<pre class="output mt" id="acSummary" hidden></pre>' +
       '<div id="acCardsBox" class="mt"></div>' +
       '<div id="acMcqBox" class="mt"></div>' +
@@ -979,6 +986,11 @@
       var f = acPhotoIn.files && acPhotoIn.files[0];
       acPhotoIn.value = '';
       if (!f) return;
+      compressImageFileMeta(f, 1280, 0.82).then(function (meta) {
+        showUploadPreview($('#acPhotoPrev'), meta, meta.dataUri,
+          function () { acPhotoIn.click(); },
+          function () { acPhotoIn.value = ''; });
+      }).catch(function () {});
       toast(tr('جارٍ قراءة الصورة…', 'Lecture de l’image…', 'Reading image…'), 'ok');
       photoTextFromFile(f).then(function (txt) {
         if (!txt) { toast(tr('لم يُستخرج نص من الصورة', 'Aucun texte extrait de l’image', 'No text extracted from image'), 'err'); return; }
@@ -1426,18 +1438,18 @@
     var who = (p.name || tr('الطالب(ة)', 'l’étudiant(e)', 'the student')) + (p.level ? ' (' + p.level + ')' : '') + (p.specialty ? ' — ' + p.specialty : '');
     if (lang() === 'fr') {
       return 'الجزائر، في ' + today + '\n\nÀ l’attention de Monsieur le Directeur\n' + org + (f.dept ? '\nService : ' + f.dept : '') + '\n\nObjet : Demande de stage' + (f.subject ? ' — ' + f.subject : '') + '\n\nMonsieur le Directeur,\n\n' +
-        'J’ai l’honneur de solliciter un stage au sein de votre ' + (f.dept || 'service') + ', dans le cadre de ma formation à ' + (p.university || 'l’université') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nLa période souhaitée est : ' + f.dates + '.' : '') + '\n\n' +
+        'J’ai l’honneur de solliciter un stage au sein de votre ' + (f.dept || 'service') + ', dans le cadre de ma formation à ' + (p.university || 'l’université Djillali Liabès de Sidi Bel Abbès') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nLa période souhaitée est : ' + f.dates + '.' : '') + '\n\n' +
         'Je suis ' + who + '. Ce stage me permettra d’appliquer mes acquis théoriques et de découvrir vos méthodes de travail, en participant activement aux missions qui me seront confiées.\n\n' +
         'Dans l’attente de votre accord, veuillez agréer, Monsieur le Directeur, l’expression de ma haute considération.\n\n' + who;
     }
     if (lang() === 'en') {
       return 'Algeria, ' + today + '\n\nTo the Manager\n' + org + (f.dept ? '\nDepartment: ' + f.dept : '') + '\n\nSubject: Internship request' + (f.subject ? ' — ' + f.subject : '') + '\n\nDear Sir/Madam,\n\n' +
-        'I would like to request an internship within your ' + (f.dept || 'department') + ', as part of my studies at ' + (p.university || 'the university') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nPreferred period: ' + f.dates + '.' : '') + '\n\n' +
+        'I would like to request an internship within your ' + (f.dept || 'department') + ', as part of my studies at ' + (p.university || 'Djillali Liabes University of Sidi Bel Abbès') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nPreferred period: ' + f.dates + '.' : '') + '\n\n' +
         'I am ' + who + '. This internship will allow me to apply my theoretical knowledge and learn your work methods by actively contributing to assigned tasks.\n\n' +
         'Thank you for your kind consideration.\n\nSincerely,\n' + who;
     }
     return 'الجزائر، في ' + today + '\n\nإلى السيد مدير المؤسسة\n' + org + (f.dept ? '\nالمصلحة: ' + f.dept : '') + '\n\nالموضوع: طلب تربص' + (f.subject ? ' — ' + f.subject : '') + '\n\nالسلام عليكم ورحمة الله وبركاته،\n\n' +
-      'يشرفني أن أتقدم إلى سيادتكم بهذا الطلب قصد الاستفادة من تربص تطبيقي بمؤسستكم' + (f.dept ? ' بمصلحة ' + f.dept : '') + '، وذلك في إطار تكويني بـ' + (p.university || 'الجامعة') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nالفترة المرغوبة: ' + f.dates + '.' : '') + '\n\n' +
+      'يشرفني أن أتقدم إلى سيادتكم بهذا الطلب قصد الاستفادة من تربص تطبيقي بمؤسستكم' + (f.dept ? ' بمصلحة ' + f.dept : '') + '، وذلك في إطار تكويني بـ' + (p.university || 'جامعة جيلالي ليابس — سيدي بلعباس') + (p.faculty ? ' (' + p.faculty + ')' : '') + '.' + (f.dates ? '\nالفترة المرغوبة: ' + f.dates + '.' : '') + '\n\n' +
       'أنا ' + who + '، وسيمكنني هذا التربص من تطبيق معارفي النظرية واكتشاف أساليب العمل لديكم عبر المشاركة الفعلية في المهام المسندة إليّ.\n\n' +
       'وفي انتظار ردكم الكريم، تقبلوا منا فائق عبارات التقدير والاحترام.\n\n' + who;
   }
@@ -1448,18 +1460,18 @@
     var subj = f.subject || tr('التربص/المنصب', 'le stage/poste', 'the internship/role');
     if (lang() === 'fr') {
       return 'الجزائر، في ' + today + '\n\nÀ l’attention de\n' + org + (f.dept ? '\nService : ' + f.dept : '') + '\n\nObjet : Lettre de motivation — ' + subj + '\n\nMadame/Monsieur,\n\n' +
-        'Étudiant(e) en ' + (p.specialty || 'formation universitaire') + ' à ' + (p.university || 'l’université') + ', je souhaite vivement rejoindre votre équipe pour le poste/stage : ' + subj + '.' + (f.dates ? ' Je suis disponible : ' + f.dates + '.' : '') + '\n\n' +
+        'Étudiant(e) en ' + (p.specialty || 'formation universitaire') + ' à ' + (p.university || 'l’université Djillali Liabès de Sidi Bel Abbès') + ', je souhaite vivement rejoindre votre équipe pour le poste/stage : ' + subj + '.' + (f.dates ? ' Je suis disponible : ' + f.dates + '.' : '') + '\n\n' +
         'Ma formation m’a donné des bases solides et une réelle motivation à apprendre vos méthodes. Sérieux(se), rigoureux(se) et motivé(e), je saurai m’intégrer rapidement et contribuer efficacement.\n\n' +
         'Je serais honoré(e) de vous rencontrer pour vous en dire davantage. Dans l’attente, recevez mes salutations distinguées.\n\n' + who;
     }
     if (lang() === 'en') {
       return 'Algeria, ' + today + '\n\nTo\n' + org + (f.dept ? '\nDepartment: ' + f.dept : '') + '\n\nSubject: Motivation letter — ' + subj + '\n\nDear Sir/Madam,\n\n' +
-        'A ' + (p.level || 'university') + ' student in ' + (p.specialty || 'my field') + ' at ' + (p.university || 'the university') + ', I am highly motivated to join your team for: ' + subj + '.' + (f.dates ? ' Availability: ' + f.dates + '.' : '') + '\n\n' +
+        'A ' + (p.level || 'university') + ' student in ' + (p.specialty || 'my field') + ' at ' + (p.university || 'Djillali Liabes University of Sidi Bel Abbès') + ', I am highly motivated to join your team for: ' + subj + '.' + (f.dates ? ' Availability: ' + f.dates + '.' : '') + '\n\n' +
         'My studies gave me solid foundations and a genuine drive to learn your methods. Serious, rigorous and motivated, I will integrate quickly and contribute effectively.\n\n' +
         'I would be honored to meet you in person. Thank you for your consideration.\n\nSincerely,\n' + who;
     }
     return 'الجزائر، في ' + today + '\n\nإلى السيد\n' + org + (f.dept ? '\nالمصلحة: ' + f.dept : '') + '\n\nالموضوع: رسالة تحفيزية — ' + subj + '\n\nالسلام عليكم ورحمة الله وبركاته،\n\n' +
-      'أنا ' + who + ' بـ' + (p.university || 'الجامعة') + '، وأرغب بشدة في الانضمام إلى فريقكم بخصوص: ' + subj + '.' + (f.dates ? ' فترة توفري: ' + f.dates + '.' : '') + '\n\n' +
+      'أنا ' + who + ' بـ' + (p.university || 'جامعة جيلالي ليابس — سيدي بلعباس') + '، وأرغب بشدة في الانضمام إلى فريقكم بخصوص: ' + subj + '.' + (f.dates ? ' فترة توفري: ' + f.dates + '.' : '') + '\n\n' +
       'منحني تكويني أسساً متينة وحافزاً حقيقياً لتعلّم أساليب عملكم، وأنا متحمس ومنضبط وقادر على الاندماج السريع والمساهمة الفعالة.\n\n' +
       'يسعدني لقاؤكم لشرح دوافعي أكثر، وفي انتظار ذلك تقبلوا فائق عبارات التقدير.\n\n' + who;
   }
@@ -1835,10 +1847,9 @@
       fields += '<label><span>' + esc(tr('ملاحظات المتحدث (لا تظهر في الشريحة)', 'Notes du présentateur (hors diapo)', 'Speaker notes (not on slide)')) + '</span><textarea id="slNotes" class="glass-input" placeholder="' + esc(tr('نقاط تشرحها شفهياً…', 'Points à expliquer à l’oral…', 'Points to explain verbally…')) + '">' + esc(slide.notes || '') + '</textarea></label>';
       fields += '<label><span>' + esc(tr('الصورة (اختياري)', 'Image (optionnel)', 'Image (optional)')) + '</span>' +
         '<div class="img-drop" id="slImgDrop">' +
-        (slide.image ? '<img class="sl-thumb" src="' + slide.image + '" alt="">' : '') +
         '<div class="row gap mt"><button type="button" class="btn btn-glass" id="slImgPick">📷 + ' + esc(tr('صورة', 'Image', 'Image')) + '</button>' +
-        (slide.image ? '<button type="button" class="btn btn-danger" id="slImgRemove">' + esc(tr('إزالة الصورة', 'Retirer l’image', 'Remove image')) + '</button>' : '') +
         '</div><input type="file" id="slImgFile" accept="image/*" hidden>' +
+        '<div id="slImgPrev"></div>' +
         '<p class="dim small mt">' + esc(tr('أو اسحب صورة وأفلتها هنا', 'ou glisse une image ici', 'or drag & drop an image here')) + '</p></div></label>';
 
       editorHtml =
@@ -2138,12 +2149,17 @@
         if (f && /^image\//.test(f.type || '')) attachSlideImage(f);
       });
     }
-    var slImgRemove = $('#slImgRemove');
-    if (slImgRemove) slImgRemove.addEventListener('click', function () {
-      var d2 = activeDeck();
-      if (d2 && d2.slides[presState.slideIdx]) d2.slides[presState.slideIdx].image = null;
-      saveState(); renderPresenter();
-    });
+    var slImgPrev = $('#slImgPrev');
+    var curSlide = deck.slides[presState.slideIdx];
+    if (slImgPrev && curSlide && curSlide.image) {
+      showUploadPreview(slImgPrev, curSlide.imageMeta || null, curSlide.image,
+        function () { if (slImgFile) slImgFile.click(); },
+        function () {
+          var d2 = activeDeck();
+          if (d2 && d2.slides[presState.slideIdx]) { d2.slides[presState.slideIdx].image = null; d2.slides[presState.slideIdx].imageMeta = null; }
+          saveState(); renderPresenter();
+        });
+    }
     var printBtn = $('#deckPrint');
     if (printBtn) printBtn.addEventListener('click', function () {
       var html = deck.slides.map(function (s) { return slideHTML(s); }).join('');
@@ -2379,6 +2395,7 @@
   var mktFilter = { q: '', cat: 'all' };
   var mktEditing = null;
   var mkPhotoData = '';
+  var mkPhotoMeta = null;
   var MK_CATS = [
     ['books', tr('كتب جامعية', 'Livres universitaires', 'University books')],
     ['refs', tr('مراجع مترجمة', 'Références traduites', 'Translated references')],
@@ -2492,7 +2509,7 @@
       (mktEditing ? '<button type="button" class="btn btn-ghost" id="mkCancel">' + esc(tr('إلغاء', 'Annuler', 'Cancel')) + '</button>' : '') +
       '</div></div>' +
       '<div class="card"><div class="row gap">' +
-      '<input id="mkSearch" class="glass-input" style="flex:1;min-width:180px" placeholder="' + esc(tr('ابحث بالعنوان أو الوصف…', 'Rechercher par titre ou description…', 'Search by title or description…')) + '" value="' + esc(mktFilter.q) + '">' +
+      '<div class="search-wrap"><input id="mkSearch" class="glass-input" placeholder="' + esc(tr('ابحث بالعنوان أو الوصف…', 'Rechercher par titre ou description…', 'Search by title or description…')) + '" value="' + esc(mktFilter.q) + '"></div>' +
       '<select id="mkFilterCat" class="glass-input" style="width:auto">' +
       '<option value="all">' + esc(tr('كل الأصناف', 'Toutes catégories', 'All categories')) + '</option>' +
       MK_CATS.map(function (c) { return '<option value="' + c[0] + '"' + (mktFilter.cat === c[0] ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') +
@@ -2507,6 +2524,7 @@
       $('#mkContact').value = editing.contact || '';
       $('#mkDesc').value = editing.desc || '';
       mkPhotoData = editing.image || '';
+      mkPhotoMeta = null;
     }
     function renderList() {
       var q = mktFilter.q.trim().toLowerCase();
@@ -2528,7 +2546,7 @@
           '<button type="button" class="btn btn-danger" data-mk-del="' + l.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div></div>';
       }).join('') : '<p class="dim">' + esc(tr('لا إعلانات مطابقة.', 'Aucune annonce correspondante.', 'No matching listings.')) + '</p>';
       $$('#mkList [data-mk-edit]').forEach(function (b) {
-        b.addEventListener('click', function () { mktEditing = b.getAttribute('data-mk-edit'); var ed = state.listings.find(function (x) { return x.id === mktEditing; }); mkPhotoData = (ed && ed.image) || ''; renderMarket(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        b.addEventListener('click', function () { mktEditing = b.getAttribute('data-mk-edit'); var ed = state.listings.find(function (x) { return x.id === mktEditing; }); mkPhotoData = (ed && ed.image) || ''; mkPhotoMeta = null; renderMarket(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       });
       $$('#mkList [data-mk-del]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -2539,19 +2557,24 @@
     }
     function renderMkPhotoPrev() {
       var box = $('#mkImgPrev');
-      if (box) box.innerHTML = mkPhotoData ? '<img class="mk-thumb-lg" src="' + mkPhotoData + '" alt="">' : '';
+      if (!box) return;
+      if (!mkPhotoData) { box.innerHTML = ''; return; }
+      showUploadPreview(box, mkPhotoMeta, mkPhotoData,
+        function () { var i2 = $('#mkImg'); if (i2) i2.click(); },
+        function () { mkPhotoData = ''; mkPhotoMeta = null; var i3 = $('#mkImg'); if (i3) i3.value = ''; });
     }
     renderMkPhotoPrev();
     var mkImgIn = $('#mkImg');
     if (mkImgIn) mkImgIn.addEventListener('change', function () {
       var f = mkImgIn.files && mkImgIn.files[0];
       if (!f) return;
-      compressImageFile(f, 640, 0.82).then(function (duri) {
-        mkPhotoData = duri; renderMkPhotoPrev();
+      compressImageFileMeta(f, 640, 0.82).then(function (meta) {
+        mkPhotoData = meta.dataUri; mkPhotoMeta = meta; renderMkPhotoPrev();
       }).catch(function () { toast(tr('تعذّر قراءة الصورة', 'Image illisible', 'Could not read image'), 'err'); });
     });
     renderList();
     $('#mkSearch').addEventListener('input', function () { mktFilter.q = this.value; renderList(); });
+    attachSearchSpinner($('#mkSearch'));
     $('#mkFilterCat').addEventListener('change', function () { mktFilter.cat = this.value; renderList(); });
     $('#mkSave').addEventListener('click', function () {
       var title = $('#mkTitle').value.trim();
@@ -2569,11 +2592,12 @@
       }
       mktEditing = null;
       mkPhotoData = '';
+      mkPhotoMeta = null;
       saveState(); renderMarket();
       toast(tr('حُفظ الإعلان ✓', 'Annonce enregistrée ✓', 'Listing saved ✓'), 'ok');
     });
     var cancel = $('#mkCancel');
-    if (cancel) cancel.addEventListener('click', function () { mktEditing = null; mkPhotoData = ''; renderMarket(); });
+    if (cancel) cancel.addEventListener('click', function () { mktEditing = null; mkPhotoData = ''; mkPhotoMeta = null; renderMarket(); });
 
     // wallet / paid summaries / micro-gigs / escrow (Android Branch 7 economy)
     $$('#marketRoot [data-topup]').forEach(function (b) {
@@ -2702,7 +2726,7 @@
       '<label><span>' + esc(tr('إلى (الجهة)', 'Destinataire', 'To (recipient)')) + '</span><input id="lgTo" class="glass-input"></label>' +
       '<label><span>' + esc(tr('المادة/الوحدة (للطعن)', 'Matière/module (recours)', 'Subject/module (appeal)')) + '</span><input id="lgModule" class="glass-input"></label>' +
       '<label><span>' + esc(tr('النقطة المحصّلة / المطلوبة', 'Note obtenue / demandée', 'Grade obtained / requested')) + '</span><input id="lgGrade" class="glass-input"></label>' +
-      '<label><span>' + esc(tr('من جامعة / إلى جامعة (للتحويل)', 'De / vers (transfert)', 'From / to (transfer)')) + '</span><input id="lgFromTo" class="glass-input" placeholder="Sétif 1 → Sétif 2"></label>' +
+      '<label><span>' + esc(tr('من جامعة / إلى جامعة (للتحويل)', 'De / vers (transfert)', 'From / to (transfer)')) + '</span><input id="lgFromTo" class="glass-input" placeholder="UDL-SBA → جامعة أخرى (مثال)"></label>' +
       '<label><span>' + esc(tr('فترة الغياب (للتبرير)', 'Période d’absence', 'Absence period')) + '</span><input id="lgDates" class="glass-input"></label>' +
       '<label><span>' + esc(tr('سبب إضافي', 'Motif supplémentaire', 'Extra reason')) + '</span><input id="lgReason" class="glass-input"></label>' +
       '</div>' +
@@ -3056,7 +3080,7 @@
 
   /* ─────────────────── boot ──────────────────────────────────────────── */
   /* ── Photos: slide images, PNG export, OCR + AI-vision reader ─────────── */
-  function compressImageFile(file, maxDim, quality) {
+  function compressImageFileMeta(file, maxDim, quality) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file);
       var img = new Image();
@@ -3069,7 +3093,7 @@
           cv.width = cw; cv.height = ch;
           var cx = cv.getContext('2d');
           cx.drawImage(img, 0, 0, cw, ch);
-          resolve(cv.toDataURL('image/jpeg', quality == null ? 0.82 : quality));
+          resolve({ dataUri: cv.toDataURL('image/jpeg', quality == null ? 0.82 : quality), w: cw, h: ch });
         } catch (e) { reject(e); }
         URL.revokeObjectURL(url);
       };
@@ -3077,6 +3101,71 @@
       img.src = url;
     });
   }
+  function compressImageFile(file, maxDim, quality) {
+    return compressImageFileMeta(file, maxDim, quality).then(function (m) { return m.dataUri; });
+  }
+  function imgSizeKb(dataUri) {
+    var b64 = String(dataUri || '').split(',')[1] || '';
+    return Math.max(1, Math.round(b64.length * 3 / 4 / 1024));
+  }
+  function imgMetaText(meta, dataUri) {
+    var dims = meta && meta.w ? (meta.w + '×' + meta.h + ' • ') : '';
+    return dims + imgSizeKb(dataUri || (meta && meta.dataUri)) + ' KB';
+  }
+  function uploadBadgeHtml() {
+    return '<span class="upload-badge ok">✅ ' + esc(tr('تم رفع الصورة بنجاح', 'Image importée', 'Image uploaded')) + '</span>';
+  }
+  function showUploadPreview(box, meta, dataUri, onChange, onRemove) {
+    if (!box || !dataUri) return;
+    box.innerHTML =
+      '<div class="upload-card">' +
+      '<img class="upload-thumb" src="' + dataUri + '" alt="">' +
+      '<div class="row gap" style="align-items:center;flex-wrap:wrap">' + uploadBadgeHtml() +
+      '<span class="dim small">' + esc(imgMetaText(meta, dataUri)) + '</span></div>' +
+      '<div class="row gap">' +
+      '<button type="button" class="btn btn-glass up-change">' + esc(tr('تغيير الصورة', 'Changer l’image', 'Change image')) + '</button>' +
+      '<button type="button" class="btn btn-danger up-remove">' + esc(tr('حذف', 'Supprimer', 'Remove')) + '</button>' +
+      '</div></div>';
+    var ch = box.querySelector('.up-change'), rm = box.querySelector('.up-remove');
+    if (ch) ch.addEventListener('click', function () { if (onChange) onChange(); });
+    if (rm) rm.addEventListener('click', function () { box.innerHTML = ''; if (onRemove) onRemove(); });
+  }
+
+  /* ── Bottom search spinner (below every search input) ─────────────────── */
+  var searchSpinTimers = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  function ensureSearchSpinner(input) {
+    if (!input) return null;
+    if (input._spinEl && document.contains(input._spinEl)) return input._spinEl;
+    var sp = document.createElement('div');
+    sp.className = 'search-bottom-spinner';
+    sp.setAttribute('aria-live', 'polite');
+    sp.innerHTML = '<span class="spin-ring" aria-hidden="true"></span><span>' + esc(tr('جاري البحث...', 'Recherche en cours...', 'Searching...')) + '</span>';
+    var parent = input.parentElement;
+    if (!parent) return null;
+    if (parent.classList.contains('search-wrap')) parent.appendChild(sp);
+    else parent.insertBefore(sp, input.nextSibling);
+    input._spinEl = sp;
+    return sp;
+  }
+  function pulseSearchSpinner(input) {
+    var sp = ensureSearchSpinner(input);
+    if (!sp) return;
+    sp.classList.add('on');
+    if (searchSpinTimers) {
+      var t = searchSpinTimers.get(input);
+      if (t) clearTimeout(t);
+      searchSpinTimers.set(input, setTimeout(function () { sp.classList.remove('on'); }, 340));
+    } else {
+      setTimeout(function () { sp.classList.remove('on'); }, 340);
+    }
+  }
+  function attachSearchSpinner(input) {
+    if (!input || input._spinWired) return;
+    input._spinWired = true;
+    ensureSearchSpinner(input);
+    input.addEventListener('input', function () { pulseSearchSpinner(input); });
+  }
+
   function ocrExtractText(imageSource) {
     return new Promise(function (resolve, reject) {
       if (typeof window.Tesseract === 'undefined' || !window.Tesseract.recognize) { reject(new Error('OCR_UNAVAILABLE')); return; }
@@ -3099,8 +3188,9 @@
   function attachSlideImage(file) {
     var d = activeDeck();
     if (!d || !d.slides[presState.slideIdx]) return;
-    compressImageFile(file, 1280, 0.82).then(function (dataUri) {
-      d.slides[presState.slideIdx].image = dataUri;
+    compressImageFileMeta(file, 1280, 0.82).then(function (meta) {
+      d.slides[presState.slideIdx].image = meta.dataUri;
+      d.slides[presState.slideIdx].imageMeta = { w: meta.w, h: meta.h };
       saveState(); renderPresenter();
       toast(tr('أُضيفت الصورة للشريحة ✓', 'Image ajoutée à la diapo ✓', 'Image added to slide ✓'), 'ok');
     }).catch(function () {
@@ -3649,6 +3739,7 @@
     var p = palEls();
     if (p.inp) {
       p.inp.addEventListener('input', function () { palSel = 0; palRender(p.inp.value); });
+      attachSearchSpinner(p.inp);
       p.inp.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
