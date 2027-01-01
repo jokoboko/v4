@@ -3217,6 +3217,11 @@
   }
   function importBackupFile(file, done) {
     if (!file) return;
+    if (file.size && file.size > 5 * 1024 * 1024) {
+      toast(tr('ملف النسخة الاحتياطية كبير جداً — الحد الأقصى 5MB', 'Sauvegarde trop volumineuse — max 5 Mo', 'Backup file too large — max 5MB'), 'err');
+      if (done) done(false);
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function () {
       try {
@@ -3280,6 +3285,9 @@
   /* ─────────────────── boot ──────────────────────────────────────────── */
   /* ── Photos: slide images, PNG export, OCR + AI-vision reader ─────────── */
   function compressImageFileMeta(file, maxDim, quality) {
+    if (!file) return Promise.reject(new Error('NO_FILE'));
+    if (file.size && file.size > 15 * 1024 * 1024) return Promise.reject(new Error('FILE_TOO_LARGE'));
+    if (file.type && !/^image\//.test(file.type)) return Promise.reject(new Error('NOT_AN_IMAGE'));
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file);
       var img = new Image();
@@ -4233,6 +4241,8 @@
       function finish() { if (!done) { done = true; resolve(ready()); } }
       var sc = document.createElement('script');
       sc.src = JSPDF_URL;
+      sc.integrity = 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk';
+      sc.crossOrigin = 'anonymous';
       sc.onload = finish;
       sc.onerror = finish;
       (document.head || document.documentElement).appendChild(sc);
@@ -4755,7 +4765,7 @@
       '<p class="dim small fac-coords">GPS: ' + f.lat + ', ' + f.lng + '</p>' +
       '<ul class="fac-depts dim small">' + (f.departmentsOrServices || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
       '<div class="row gap mt">' +
-      '<a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener">📍 ' + esc(tr('فتح في Google Maps', 'Ouvrir dans Google Maps', 'Open in Google Maps')) + '</a>' +
+      '<a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener noreferrer">📍 ' + esc(tr('فتح في Google Maps', 'Ouvrir dans Google Maps', 'Open in Google Maps')) + '</a>' +
       '<button type="button" class="btn btn-glass" data-fac-map="' + f.id + '">🗺️ ' + esc(tr('معاينة على الخريطة', 'Aperçu sur la carte', 'Map preview')) + '</button></div>' +
       '<div class="row gap mt"><button type="button" class="btn btn-glass" data-fac-upload="' + f.id + '">📷 ' +
       esc(tr('إضافة / تحديث صورة المرفق', 'Ajouter / mettre à jour la photo', 'Add / update facility photo')) + '</button></div></div>';
@@ -4807,7 +4817,7 @@
       '<br>🚊 ' + esc(f.nearestTramStop) + ' — 🚶 ' + esc(facWalkNote(f)) + '</p>' +
       '<iframe class="fac-map-frame" title="Map" loading="lazy" src="' + esc(facOsmEmbed(f.lat, f.lng)) + '"></iframe>' +
       '<p class="dim small fac-coords">GPS: ' + f.lat + ', ' + f.lng + '</p>' +
-      '<div class="row gap mt"><a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener">📍 ' +
+      '<div class="row gap mt"><a class="btn btn-primary" href="' + esc(f.googleMapsUrl) + '" target="_blank" rel="noopener noreferrer">📍 ' +
       esc(tr('فتح في Google Maps', 'Ouvrir dans Google Maps', 'Open in Google Maps')) + '</a>' +
       '<button type="button" class="btn btn-glass" id="facMapCopy">📋 ' +
       esc(tr('نسخ رابط الموقع', 'Copier le lien du lieu', 'Copy location link')) + '</button></div>';
@@ -4956,7 +4966,7 @@
       '<div class="row gap">' + items + '</div>' +
       '<p class="dim small fac-coords">GPS: ' + st.lat + ', ' + st.lng + '</p>' +
       '<div class="row gap mt"><a class="btn btn-primary" href="https://www.google.com/maps/search/?api=1&query=' + st.lat + ',' + st.lng +
-      '" target="_blank" rel="noopener">📍 ' + esc(tr('موقع المحطة على Google Maps', 'Station sur Google Maps', 'Station on Google Maps')) + '</a>' +
+      '" target="_blank" rel="noopener noreferrer">📍 ' + esc(tr('موقع المحطة على Google Maps', 'Station sur Google Maps', 'Station on Google Maps')) + '</a>' +
       (facIds.length ? '<button type="button" class="btn btn-glass" data-tram-facjump="1">🏛️ ' +
         esc(tr('عرض تفاصيل الكليات هنا', 'Voir les facultés ici', 'Show faculties here')) + '</button>' : '') +
       '</div></div>';
@@ -5397,7 +5407,19 @@
     }).catch(function () {});
   }
   function luAddFile(f) {
+    var MAX_LU_FILE = 25 * 1024 * 1024;
+    if (f.size && f.size > MAX_LU_FILE) {
+      toast(tr('الملف كبير جداً — الحد الأقصى 25MB', 'Fichier trop volumineux — max 25 Mo', 'File too large — max 25MB'), 'err');
+      return;
+    }
     var isImg = /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif)$/i.test(f.name || '');
+    if (!isImg) {
+      var okDocType = /application\/(pdf|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/plain/.test(f.type || '') || /\.(pdf|docx?|txt)$/i.test(f.name || '');
+      if (!okDocType) {
+        toast(tr('نوع ملف غير مدعوم — الصور وPDF وWord وTXT فقط', 'Type non pris en charge — images, PDF, Word et TXT uniquement', 'Unsupported file type — images, PDF, Word and TXT only'), 'err');
+        return;
+      }
+    }
     if (isImg) {
       compressImageFileMeta(f, 1400, 0.82).then(function (meta) {
         var first = !luPending.length;

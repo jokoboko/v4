@@ -24,3 +24,13 @@ orodapp-debug.apk
 *.log
 node_modules/
 dist/
+
+# ── Environment files & secret material (v22 security audit) ──
+# Never commit real env files or credential material.
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+credentials*.json
+service-account*.json

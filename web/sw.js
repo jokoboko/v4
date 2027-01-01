@@ -3,8 +3,8 @@
    AI calls are POSTs to /api/chat (or provider APIs) and are never cached. */
 'use strict';
 
-var CACHE = 'rafiq-talib-v21';
-var CDN_CACHE = 'rafiq-talib-cdn-v21';
+var CACHE = 'rafiq-talib-v22';
+var CDN_CACHE = 'rafiq-talib-cdn-v22';
 var PRECACHE_URLS = [
   './',
   './index.html',
