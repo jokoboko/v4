@@ -2588,17 +2588,19 @@
   var mkPhotoData = '';
   var mkPhotoMeta = null;
   var MK_CATS = [
-    ['books', tr('كتب جامعية', 'Livres universitaires', 'University books')],
-    ['refs', tr('مراجع مترجمة', 'Références traduites', 'Translated references')],
-    ['tools', tr('أدوات', 'Outils', 'Tools')],
-    ['other', tr('أخرى', 'Autre', 'Other')],
+    ['summaries', tr('📄 ملخصات ومحاضرات منظمة (PDF)', '📄 Résumés & cours organisés (PDF)', '📄 Organized summaries & lectures (PDF)')],
+    ['tutoring', tr('👨‍🏫 حصص دعم ومراجعة (Cours de soutien)', '👨‍🏫 Cours de soutien', '👨‍🏫 Tutoring & review sessions')],
+    ['services', tr('💻 خدمات أكاديمية وتقنية', '💻 Services académiques & techniques', '💻 Academic & technical services')],
+    ['exchange', tr('🤝 تبادل ومراجع مستعملة', '🤝 Échange & références usagées', '🤝 Exchange & used references')],
   ];
+  var MK_CAT_LEGACY = { books: 'exchange', refs: 'exchange', tools: 'exchange', other: 'services' };
+  function mkCatKey(c) { return MK_CAT_LEGACY[c] || c; }
   function seedListings() {
     return [
-      { id: uid('l'), title: tr('كتاب الرياضيات — التحليل 1', 'Livre de maths — Analyse 1', 'Mathematics book — Analysis 1'), cat: 'books', price: 1200, cond: tr('مستعمل جيد', 'Bon état', 'Good condition'), contact: 's.university@example.dz', desc: tr('نسخة نظيفة مع تمارين محلولة.', 'Exemplaire propre avec exercices corrigés.', 'Clean copy with solved exercises.') },
-      { id: uid('l'), title: tr('مرجع منهجية البحث (مترجم)', 'Méthodologie de recherche (traduit)', 'Research methodology (translated)'), cat: 'refs', price: 2000, cond: tr('جديد', 'Neuf', 'New'), contact: 'librairie@sba.dz', desc: tr('ترجمة كاملة مع فهارس.', 'Traduction complète avec index.', 'Full translation with indexes.') },
-      { id: uid('l'), title: tr('آلة حاسبة علمية CASIO fx-991', 'Calculatrice scientifique CASIO fx-991', 'CASIO fx-991 scientific calculator'), cat: 'tools', price: 4500, cond: tr('مستعمل', 'Occasion', 'Used'), contact: 'etudiant@sba.dz', desc: tr('تعمل بكامل وظائفها.', 'Toutes fonctions OK.', 'All functions working.') },
-      { id: uid('l'), title: tr('ملخصات LMD — السنة الثانية', 'Résumés LMD — 2e année', 'LMD summaries — Year 2'), cat: 'books', price: 0, cond: tr('رقمية PDF', 'PDF numérique', 'Digital PDF'), contact: 'drive@sba.dz', desc: tr('مجموعة ملخصات مجانية للطلبة.', 'Pack de résumés gratuit pour étudiants.', 'Free summary pack for students.') },
+      { id: uid('l'), title: tr('كتاب الرياضيات — التحليل 1', 'Livre de maths — Analyse 1', 'Mathematics book — Analysis 1'), cat: 'exchange', price: 1200, cond: tr('مستعمل جيد', 'Bon état', 'Good condition'), contact: 's.university@example.dz', desc: tr('نسخة نظيفة مع تمارين محلولة.', 'Exemplaire propre avec exercices corrigés.', 'Clean copy with solved exercises.') },
+      { id: uid('l'), title: tr('مرجع منهجية البحث (مترجم)', 'Méthodologie de recherche (traduit)', 'Research methodology (translated)'), cat: 'exchange', price: 2000, cond: tr('جديد', 'Neuf', 'New'), contact: 'librairie@sba.dz', desc: tr('ترجمة كاملة مع فهارس.', 'Traduction complète avec index.', 'Full translation with indexes.') },
+      { id: uid('l'), title: tr('آلة حاسبة علمية CASIO fx-991', 'Calculatrice scientifique CASIO fx-991', 'CASIO fx-991 scientific calculator'), cat: 'exchange', price: 4500, cond: tr('مستعمل', 'Occasion', 'Used'), contact: 'etudiant@sba.dz', desc: tr('تعمل بكامل وظائفها.', 'Toutes fonctions OK.', 'All functions working.') },
+      { id: uid('l'), title: tr('ملخصات LMD — السنة الثانية', 'Résumés LMD — 2e année', 'LMD summaries — Year 2'), cat: 'summaries', price: 0, cond: tr('رقمية PDF', 'PDF numérique', 'Digital PDF'), contact: 'drive@sba.dz', desc: tr('مجموعة ملخصات مجانية للطلبة.', 'Pack de résumés gratuit pour étudiants.', 'Free summary pack for students.') },
     ];
   }
   var SEED_MARKET = [
@@ -2607,6 +2609,69 @@
     { id: 'm_stat', title: 'مدخل إلى التحليل الإحصائي (SPSS / R / Excel)', author: 'منصة رفيق الطالب', price: 300, body: 'شرح مبسط للإحصاء الوصفي، الارتباط، اختبار T، وكيفية تفسير مخرجات SPSS في مذكرة التخرج.', mine: false },
   ];
 
+  function openPlans() {
+    var body = document.getElementById('plansBody');
+    if (!body) return;
+    var dz = tr('دج', 'DA', 'DZD');
+    function planCard(opts) {
+      return '<div class="plan-card' + (opts.featured ? ' featured' : '') + '">' +
+        '<h3 class="plan-name">' + esc(opts.name) + '</h3>' +
+        (opts.tag ? '<div class="mt"><span class="pill">' + esc(opts.tag) + '</span></div>' : '') +
+        '<div class="plan-price">' + esc(opts.price) + '</div>' +
+        '<ul class="plan-feats">' + opts.feats.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' +
+        '<button type="button" class="btn ' + (opts.featured ? 'btn-primary' : 'btn-glass') + '" data-plan-cta="' + opts.key + '">' + esc(opts.cta) + '</button></div>';
+    }
+    body.innerHTML =
+      '<p class="dim small" style="margin-top:0">' + esc(tr('نموذج عمل EdTech متوافق مع قرار 1275 — إيرادات الاشتراكات وعمولة سوق الخدمات، بواجهة أكاديمية نظيفة دون إزعاج.', 'Modèle EdTech conforme à la décision 1275 — abonnements et commission du marché.', 'EdTech business model compliant with Decision 1275 — subscription revenue and marketplace commission.')) + '</p>' +
+      '<div class="plans-grid mt">' +
+      planCard({
+        key: 'free',
+        name: tr('الباقة المجانية', 'Formule gratuite', 'Free plan'),
+        price: '0 ' + dz + ' / ' + tr('دائماً', 'toujours', 'forever'),
+        feats: [
+          tr('تنظيم المحاضرات أوفلاين', 'Organisation des cours hors ligne', 'Offline lecture organization'),
+          tr('حساب معدل LMD', 'Calcul de la moyenne LMD', 'LMD GPA calculation'),
+          tr('دليل الكليات ومسار الترامواي', 'Répertoire des facultés & itinéraire du tramway', 'Faculties directory & tram route'),
+        ],
+        cta: tr('الباقة الحالية', 'Formule actuelle', 'Current plan'),
+      }) +
+      planCard({
+        key: 'pro', featured: true,
+        name: tr('باقة الطالب المحترف', 'Formule Étudiant Pro', 'Student Pro plan'),
+        tag: 'Pro AI',
+        price: '400 ' + dz + '/' + tr('شهر', 'mois', 'month'),
+        feats: [
+          tr('توليد غير محدود للشرائح', 'Génération de slides illimitée', 'Unlimited slide generation'),
+          tr('التلخيص الذكي', 'Résumé intelligent', 'Smart summarization'),
+          tr('أسئلة الامتحان QCM بدون قيود', 'QCM d’examen sans limites', 'Exam QCM without limits'),
+        ],
+        cta: tr('الاشتراك — Pro AI', 'S’abonner — Pro AI', 'Subscribe — Pro AI'),
+      }) +
+      planCard({
+        key: 'b2b',
+        name: tr('باقة المؤسسات والمدارس', 'Formule Institutions & Écoles', 'Institutions & Schools plan'),
+        tag: 'B2B',
+        price: tr('اشتراك سنوي', 'Abonnement annuel', 'Annual subscription'),
+        feats: [
+          tr('فضاءات رقمية للجامعات والمخابر', 'Espaces numériques pour universités et laboratoires', 'Digital spaces for universities & labs'),
+          tr('مدارس اللغات والتكوين لعرض دوراتها للطلبة', 'Écoles de langues & formation : présenter leurs cours aux étudiants', 'Language & training schools showcasing courses to students'),
+        ],
+        cta: tr('تواصل المؤسسات', 'Contacter les institutions', 'Institutional contact'),
+      }) +
+      '</div>' +
+      '<p class="dim small mt">💳 ' + esc(tr('الدفع الإلكتروني CIB / الذهبية (عمولة المنصة 10%) — تُفعَّل الدفوعات عند استكمال التسجيل التجاري CNRC', 'Paiement CIB / EDAHABIA (commission plateforme 10%) — activation après l’immatriculation CNRC', 'CIB / EDAHABIA e-payment (10% platform fee) — activated upon CNRC registration')) + '</p>';
+    $$('#plansBody [data-plan-cta]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-plan-cta');
+        if (k === 'free') {
+          toast(tr('أنت على الباقة المجانية — كل الأساسيات متاحة أوفلاين ✓', 'Vous êtes sur la formule gratuite ✓', 'You are on the free plan ✓'), 'ok');
+          return;
+        }
+        toast(tr('الدفع الإلكتروني CIB / الذهبية سيُفعَّل قريباً ضمن نموذج المنصة التجاري (CNRC)', 'Le paiement CIB / EDAHABIA sera bientôt activé (CNRC)', 'CIB / EDAHABIA e-payment activates soon (CNRC)'), 'ok');
+      });
+    });
+    openModal('plansModal');
+  }
   function renderMarket() {
     var root = $('#marketRoot');
     if (!root) return;
@@ -2681,8 +2746,9 @@
           '</div>';
       }).join('') + '</div>' : '';
     root.innerHTML =
-      '<div class="page-head"><h1>' + esc(tr('سوق الطلبة', 'Marché étudiant', 'Student marketplace')) + '</h1>' +
-      '<p>' + esc(tr('محفظة رقمية، ملخصات مدفوعة (80% للمؤلف / 20% للمنصة)، خدمات مصغرة بحجز أمين (escrow)، وتبادل أدوات بين الطلبة.', 'Portefeuille numérique, résumés payants (80% auteur / 20% plateforme), micro-services avec escrow et échange d’outils.', 'Digital wallet, paid summaries (80% author / 20% platform), micro-gigs with escrow and student gear exchange.')) + '</p></div>' +
+      '<div class="page-head"><h1>' + esc(tr('💼 سوق الخدمات والملخصات الطلابية', '💼 Marché des services & résumés étudiants', '💼 Student services & summaries marketplace')) + '</h1>' +
+      '<p>' + esc(tr('ملخصات ومحاضرات منظمة (PDF)، حصص دعم ومراجعة، خدمات أكاديمية وتقنية، وتبادل مراجع مستعملة — بالدينار الجزائري، دفع إلكتروني CIB / الذهبية وعمولة منصة 10%، ضمن نموذج EdTech للشركات الناشئة (قرار 1275 / التسجيل التجاري CNRC).', 'Résumés organisés (PDF), cours de soutien, services académiques & techniques, échange de références — prix en dinars, paiement CIB / EDAHABIA, commission plateforme 10% (modèle EdTech, décision 1275 / CNRC).', 'Organized summaries (PDF), tutoring, academic & technical services, used references exchange — priced in DZD with CIB / EDAHABIA e-payment and a 10% platform fee (EdTech startup model, Decision 1275 / CNRC).')) + '</p>' +
+      '<button type="button" class="btn btn-primary mt" data-plans-open>💎 ' + esc(tr('باقات الاشتراك ونموذج العمل (SaaS Plans)', 'Formules SaaS & modèle économique', 'SaaS Plans & business model')) + '</button></div>' +
       walletHtml + shopHtml + gigsHtml + escrowHtml +
       '<div class="card"><h3>' + esc(mktEditing ? tr('تعديل إعلان', 'Modifier l’annonce', 'Edit listing') : tr('إضافة إعلان جديد', 'Nouvelle annonce', 'New listing')) + '</h3>' +
       '<div class="form-grid">' +
@@ -2709,7 +2775,7 @@
     var editing = mktEditing ? state.listings.find(function (l) { return l.id === mktEditing; }) : null;
     if (editing) {
       $('#mkTitle').value = editing.title || '';
-      $('#mkCat').value = editing.cat || 'books';
+      $('#mkCat').value = mkCatKey(editing.cat) || 'summaries';
       $('#mkPrice').value = editing.price || 0;
       $('#mkCond').value = editing.cond || '';
       $('#mkContact').value = editing.contact || '';
@@ -2720,20 +2786,25 @@
     function renderList() {
       var q = mktFilter.q.trim().toLowerCase();
       var items = state.listings.filter(function (l) {
-        var catOk = mktFilter.cat === 'all' || l.cat === mktFilter.cat;
+        var catOk = mktFilter.cat === 'all' || mkCatKey(l.cat) === mktFilter.cat;
         var qOk = !q || (l.title + ' ' + l.desc).toLowerCase().indexOf(q) >= 0;
         return catOk && qOk;
       });
-      var catName = function (c) { var f = MK_CATS.find(function (x) { return x[0] === c; }); return f ? f[1] : c; };
+      var catName = function (c) { var f = MK_CATS.find(function (x) { return x[0] === mkCatKey(c); }); return f ? f[1] : c; };
       $('#mkList').innerHTML = items.length ? items.map(function (l) {
+        var ct = (l.contact || '').trim();
+        var contactBtn = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ct)
+          ? '<a class="btn btn-primary" href="mailto:' + esc(ct) + '">✉️ ' + esc(tr('تواصل مباشر', 'Contacter', 'Contact directly')) + '</a>'
+          : (ct && /\+?[\d\s-]{7,}$/.test(ct) ? '<a class="btn btn-primary" href="tel:' + esc(ct.replace(/[\s-]/g, '')) + '">📞 ' + esc(tr('اتصال مباشر', 'Appeler', 'Call directly')) + '</a>' : '');
         return '<div class="card market-card" style="margin:0"><div class="row gap" style="justify-content:space-between">' +
           '<span class="pill">' + esc(catName(l.cat)) + '</span>' +
           '<span class="price">' + (num(l.price) > 0 ? fmt2(num(l.price)) + ' ' + esc(tr('دج', 'DA', 'DZD')) : esc(tr('مجاني', 'Gratuit', 'Free'))) + '</span></div>' +
+          (num(l.price) > 0 ? '<div><span class="mk-pay-badge">💳 ' + esc(tr('الدفع الإلكتروني CIB / الذهبية (عمولة المنصة 10%)', 'Paiement CIB / EDAHABIA (commission plateforme 10%)', 'CIB / EDAHABIA e-payment (10% platform fee)')) + '</span></div>' : '') +
           '<h3 style="margin:8px 0 4px">' + esc(l.title) + '</h3>' +
           '<p class="dim small" style="margin:0">' + esc(l.desc || '') + '</p>' +
           (l.image ? '<img class="mk-thumb" src="' + l.image + '" alt="">' : '') +
           '<p class="dim small">' + esc(tr('الحالة:', 'État :', 'Condition:')) + ' ' + esc(l.cond || '—') + '<br>' + esc(tr('التواصل:', 'Contact :', 'Contact:')) + ' ' + esc(l.contact || '—') + '</p>' +
-          '<div class="row gap"><button type="button" class="btn btn-glass" data-mk-edit="' + l.id + '">' + esc(tr('تعديل', 'Modifier', 'Edit')) + '</button>' +
+          '<div class="row gap">' + contactBtn + '<button type="button" class="btn btn-glass" data-mk-edit="' + l.id + '">' + esc(tr('تعديل', 'Modifier', 'Edit')) + '</button>' +
           '<button type="button" class="btn btn-danger" data-mk-del="' + l.id + '">' + esc(tr('حذف', 'Supprimer', 'Delete')) + '</button></div></div>';
       }).join('') : '<p class="dim">' + esc(tr('لا إعلانات مطابقة.', 'Aucune annonce correspondante.', 'No matching listings.')) + '</p>';
       $$('#mkList [data-mk-edit]').forEach(function (b) {
@@ -2791,6 +2862,9 @@
     if (cancel) cancel.addEventListener('click', function () { mktEditing = null; mkPhotoData = ''; mkPhotoMeta = null; renderMarket(); });
 
     // wallet / paid summaries / micro-gigs / escrow (Android Branch 7 economy)
+    $$('#marketRoot [data-plans-open]').forEach(function (b) {
+      b.addEventListener('click', openPlans);
+    });
     $$('#marketRoot [data-topup]').forEach(function (b) {
       b.addEventListener('click', function () {
         state.wallet = (state.wallet || 0) + (+b.getAttribute('data-topup') || 0);
@@ -5648,6 +5722,7 @@
       });
     });
     items.push({ label: tr('تصدير نسخة احتياطية JSON', 'Exporter la sauvegarde JSON', 'Export JSON backup'), hint: 'Ctrl+S', run: exportBackupNow });
+    items.push({ label: tr('💎 باقات الاشتراك ونموذج العمل (SaaS Plans)', '💎 Formules SaaS & modèle économique', '💎 SaaS Plans & business model'), run: openPlans });
     items.push({
       label: tr('تبديل المظهر', 'Changer le thème', 'Toggle theme'), hint: '☀ / ☾',
       run: function () { var b = $('#btnTheme'); if (b) b.click(); },
